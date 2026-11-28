@@ -30,7 +30,7 @@ export async function mountWaterShader(){
  const stop=()=>{dead=true;cancelAnimationFrame(raf);abort.abort();};
  window.addEventListener('pagehide',stop,{once:true});
 
- canvas.addEventListener('webglcontextlost',e=>{e.preventDefault();stop();canvas.style.visibility="hidden";status.textContent='WebGL context lost. Waiting for restoration; static fallback active.';});
+ canvas.addEventListener('webglcontextlost',e=>{e.preventDefault();if(!dead)window.parent.postMessage({type:"aether:signage:contextlost"},location.origin);stop();canvas.style.visibility="hidden";status.textContent='WebGL context lost. Waiting for restoration; static fallback active.';});
  try{
  const compile=(kind:number,src:string)=>{const s=gl.createShader(kind)!;gl.shaderSource(s,src);gl.compileShader(s);if(!gl.getShaderParameter(s,gl.COMPILE_STATUS))throw Error(gl.getShaderInfoLog(s)||'Shader compile failed');return s;};
  const program=gl.createProgram()!;gl.attachShader(program,compile(gl.VERTEX_SHADER,vertex));gl.attachShader(program,compile(gl.FRAGMENT_SHADER,fragment));gl.linkProgram(program);if(!gl.getProgramParameter(program,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(program)||'Link failed');gl.useProgram(program);
@@ -52,7 +52,7 @@ export async function mountWaterShader(){
   if(event.origin!==location.origin||event.source!==window.parent||dead||!announced||!event.data)return;
   const {type,requestId,state:incoming}=event.data;
   if(typeof requestId!=='string')return;
-  if(type==='aether:signage:ping')send({type:'aether:signage:pong',requestId,completedFrames:total});
+  if(type==='aether:signage:ping')send({type:'aether:signage:pong',requestId,completedFrames:total,rendererUptimeMs:performance.now()-mounted});
   if(type==='aether:signage:state'&&incoming&&typeof incoming==='object'&&!Array.isArray(incoming)){
    const next:Record<string,number>={};
    for(const [key,value] of Object.entries(incoming)){

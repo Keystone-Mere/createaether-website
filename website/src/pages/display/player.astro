@@ -18,6 +18,11 @@
     import { parseSignageConfig } from '../../lib/signage/SignageConfigParser.ts';
     import { SignagePlayerController } from '../../lib/signage/SignagePlayerController.ts';
 
+    import { RendererTelemetry } from '../../lib/signage/RendererTelemetry.ts';
+    const telemetry = new RendererTelemetry();
+    let pingSent = 0;
+    Object.defineProperty(window, 'aetherTelemetry', { configurable: true, value: () => telemetry.snapshot() });
+
     const frame = document.querySelector<HTMLIFrameElement>('#environment')!;
     const status = document.querySelector<HTMLDivElement>('#status')!;
 
@@ -95,6 +100,7 @@
     }
 
     function fail(message: string) {
+      telemetry.failure(message);
       stopHeartbeat();
       clearTimeoutTimer();
       lastCompletedFrames = null;
@@ -120,6 +126,7 @@
 
             if (activePath === previousPath) {
               showStatus('Attempting display recovery...');
+              telemetry.attempt();
               frame.src = activePath;
               startTimeout('Renderer did not become ready');
             }
@@ -130,6 +137,7 @@
       }
 
       retries++;
+      telemetry.attempt();
       showStatus('Reconnecting display (' + retries + '/' + MAX_RETRIES + ')');
 
       frame.src = activePath;
@@ -156,6 +164,7 @@
 
         const requestId = 'heartbeat-' + (++heartbeatCounter);
         pendingHeartbeat = requestId;
+        pingSent = performance.now();
 
         frame.contentWindow?.postMessage({
           type: 'aether:signage:ping',
@@ -215,6 +224,7 @@
       }
 
       activePath = sceneUrl.pathname + sceneUrl.search;
+      telemetry.resetRenderer(activePath);
 
       showStatus('Loading environmental canvas...');
       frame.src = activePath;
@@ -244,6 +254,11 @@
         event.origin !== location.origin ||
         event.source !== frame.contentWindow
       ) return;
+
+      if (event.data?.type === 'aether:signage:contextlost') {
+        telemetry.contextLost();
+        return;
+      }
 
       if (event.data?.type === 'aether:signage:ready') {
         if (ready || pendingRequest !== null) return;
@@ -275,6 +290,8 @@
           fail('Invalid renderer frame telemetry');
           return;
         }
+
+        telemetry.sample(completedFrames, performance.now(), performance.now() - pingSent, event.data.rendererUptimeMs);
 
         if (lastCompletedFrames !== null) {
           if (completedFrames > lastCompletedFrames) {
@@ -318,6 +335,7 @@
 
     function cleanup() {
       disposed = true;
+      Reflect.deleteProperty(window, 'aetherTelemetry');
       stopHeartbeat();
       clearTimeoutTimer();
 
