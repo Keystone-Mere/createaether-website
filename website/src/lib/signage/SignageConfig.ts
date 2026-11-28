@@ -1,4 +1,4 @@
-﻿export type PerformanceProfile = 'pi4' | 'standard';
+export type PerformanceProfile = 'pi4' | 'standard';
 
 export interface SignageEnvironmentState {
   rain?: number;
@@ -6,6 +6,12 @@ export interface SignageEnvironmentState {
   vapour?: number;
   lighting?: number;
   audioEnabled?: boolean;
+  wind?: number;
+  current?: number;
+  roughness?: number;
+  waveScale?: number;
+  reflection?: number;
+  shimmer?: number;
 }
 
 export interface SignageScene {

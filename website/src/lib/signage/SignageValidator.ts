@@ -1,4 +1,4 @@
-﻿import type { SignageConfig } from './SignageConfig.ts';
+import type { SignageConfig } from './SignageConfig.ts';
 
 export interface SignageValidationResult {
   valid: boolean;
@@ -9,7 +9,13 @@ const LIMITS: Record<string, [number, number]> = {
   rain: [0, 100],
   ripples: [0, 100],
   vapour: [0, 100],
-  lighting: [0, 100]
+  lighting: [0, 100],
+  wind: [0, 1],
+  current: [-1, 1],
+  roughness: [0, 1],
+  waveScale: [0.4, 2],
+  reflection: [0, 1],
+  shimmer: [0, 1]
 };
 
 function timeToMinutes(value: string): number | null {
@@ -64,7 +70,7 @@ export function validateSignageConfig(
         if (typeof value !== 'boolean') {
           errors.push(`${context}: audioEnabled must be boolean.`);
         }
-      } else if (key in LIMITS) {
+      } else if (Object.prototype.hasOwnProperty.call(LIMITS, key)) {
         const [min, max] = LIMITS[key];
 
         if (
