@@ -2,7 +2,7 @@
 const { player = false } = Astro.props;
 ---
 <main class:list={["ullswater-lab", {"ullswater-player":player}]}>
-  <header><h1>Ullswater Retreat</h1><p>Natural shoreline, full-scene rainfall, ripples, rising lake vapour and weather transitions, Phase 8.2</p></header>
+  <header><h1>Ullswater Retreat</h1><p>Natural shoreline, full-scene rainfall, ripples, rising lake vapour and weather transitions, Phase 8.5</p></header>
   <div class="layout">
     <section class="viewer">
       <div class="stage" id="ullswater-stage">
@@ -23,6 +23,8 @@ const { player = false } = Astro.props;
       <input id="ullswater-rain" type="range" min="0" max="100" value="100" />
       <label for="ullswater-surface">Lake movement <output id="ullswater-surface-value">0%</output></label>
 <input id="ullswater-surface" type="range" min="0" max="100" value="0" />
+<label for="ullswater-mist">Atmospheric mist <output id="ullswater-mist-value">0%</output></label>
+<input id="ullswater-mist" type="range" min="0" max="100" value="0" />
 <div class="weather-controls">
         <h3>Weather sequence</h3>
         <button id="ullswater-weather-toggle" type="button">Start weather sequence</button>
@@ -40,6 +42,7 @@ const { player = false } = Astro.props;
 .ullswater-lab{max-width:1450px;margin:auto;padding:24px;color:#e7edf7}.ullswater-lab h1{font-size:30px;margin:0}.ullswater-lab p{color:#b6c6d9}.layout{display:grid;grid-template-columns:minmax(0,2fr) minmax(270px,1fr);gap:18px;margin-top:20px}.viewer,aside{background:#152131;border:1px solid #34475c;border-radius:14px;padding:16px}.stage{position:relative;aspect-ratio:15/8;overflow:hidden;border-radius:8px;background:#0b1717}.stage img,.stage canvas{position:absolute;inset:0;width:100%;height:100%;display:block}.stage img{object-fit:fill}.stage canvas{pointer-events:none}aside label{display:flex;justify-content:space-between;margin:18px 0 8px}aside input[type=range]{width:100%}.check{justify-content:flex-start;gap:8px}aside a{color:#a8d9ff}.weather-controls{border-top:1px solid #34475c;margin-top:18px;padding-top:12px}.weather-controls h3{margin:0 0 10px;font-size:17px}.weather-controls button{background:#24465d;color:#e7edf7;border:1px solid #6d9bbb;border-radius:7px;padding:9px 12px;cursor:pointer}.weather-controls output{display:block;margin-top:8px;color:#c4e9dc}@media(max-width:850px){.layout{grid-template-columns:1fr}}.ullswater-player{position:fixed;inset:0;max-width:none;margin:0;padding:0;background:#05090e}.ullswater-player header,.ullswater-player aside,.ullswater-player .viewer>p{display:none}.ullswater-player .layout,.ullswater-player .viewer,.ullswater-player .stage{width:100%;height:100%;margin:0;padding:0;border:0;border-radius:0;display:block;aspect-ratio:auto}
 </style>
 <script>
+import { AtmosphericMistEffect } from '../../lib/effects/AtmosphericMistEffect';
 import { UllswaterWeatherController } from '../../lib/scene-lab/ullswater-weather-controller';
 const params=new URLSearchParams(location.search);
 const player=params.get('player')==='1';
@@ -87,6 +90,11 @@ const layer=document.createElement('canvas');
 const layerCtx=layer.getContext('2d')!;
 let points:{x:number;y:number}[]=[];
 let ready=false;
+const mistInput=document.querySelector<HTMLInputElement>('#ullswater-mist')!;
+const mistOutput=document.querySelector<HTMLOutputElement>('#ullswater-mist-value')!;
+const onMist=()=>mistOutput.textContent=`${mistInput.value}%`;
+mistInput.addEventListener('input',onMist);
+const atmosphericMist=new AtmosphericMistEffect();
 let surfaceBounds:{x0:number;y0:number;x1:number;y1:number}|null=null;
 maskImage.onload=()=>{
  mask.width=maskImage.naturalWidth;mask.height=maskImage.naturalHeight;
@@ -251,6 +259,8 @@ const intensity=Number(activity.value)/100;
    ripples.push({x:p.x,y:p.y,age:0,duration:.55+Math.random()*.6,size:(.006+Math.random()*.009)*perspective,growth:.011*perspective,perspective});}
  for(let i=ripples.length-1;i>=0;i--){const r=ripples[i];r.age+=dt;if(r.age>=r.duration){ripples.splice(i,1);continue;}const progress=r.age/r.duration,rx=(r.size+progress*r.growth)*w,ry=rx*.28;layerCtx.beginPath();layerCtx.ellipse(r.x*w,r.y*h,rx,ry,0,0,Math.PI*2);layerCtx.strokeStyle=`rgba(222,242,246,${(1-progress)*.68*intensity*(.55+.45*Math.min(1,r.perspective))})`;layerCtx.lineWidth=Math.max(.38,(w/1100)*(.45+.55*Math.min(1.5,r.perspective)));layerCtx.stroke();}
  layerCtx.save();layerCtx.globalCompositeOperation='destination-in';layerCtx.drawImage(mask,0,0,w,h);layerCtx.restore();ctx.drawImage(layer,0,0);
+ // V8.5: use the approved V8.4 renderer without algorithm changes.
+ atmosphericMist.draw(ctx,w,h,dt,{density:Number(mistInput.value)/100,elevation:.25,wind:windLevel,speed:.35,turbulence:.45,dispersion:.30,depth:.45,resolution:160});
  // Vapour is rendered after the masked ripple layer, directly on the main canvas.
  const vapourLevel=Number(vapourInput.value)/100;
  if(vapourLevel>0){
@@ -314,7 +324,8 @@ function onSignageMessage(event: MessageEvent) {
   const controls = [
     ['rain', rainfall],
     ['ripples', activity],
-    ['vapour', vapourInput]
+    ['vapour', vapourInput],
+    ['mist', mistInput]
   ] as const;
 
   const updates: Array<[HTMLInputElement, number]> = [];
@@ -364,7 +375,7 @@ if (window.parent !== window) {
     location.origin
   );
 }
-const cleanup=()=>{surface.removeEventListener('input',onSurface);window.removeEventListener('message',onSignageMessage);weatherButton.removeEventListener('click',toggleWeather);for(const slider of [rainfall,activity,vapourInput])slider.removeEventListener('input',stopWeatherOnManualInput);cancelAnimationFrame(frame);observer.disconnect();activity.removeEventListener('input',onActivity);rainfall.removeEventListener('input',onRain);wind.removeEventListener('input',onWind);vapourInput.removeEventListener('input',onVapour);panel?.remove();};
+const cleanup=()=>{mistInput.removeEventListener('input',onMist);surface.removeEventListener('input',onSurface);window.removeEventListener('message',onSignageMessage);weatherButton.removeEventListener('click',toggleWeather);for(const slider of [rainfall,activity,vapourInput])slider.removeEventListener('input',stopWeatherOnManualInput);cancelAnimationFrame(frame);observer.disconnect();activity.removeEventListener('input',onActivity);rainfall.removeEventListener('input',onRain);wind.removeEventListener('input',onWind);vapourInput.removeEventListener('input',onVapour);panel?.remove();};
 window.addEventListener('pagehide',cleanup,{once:true});
 document.addEventListener('astro:before-swap',cleanup,{once:true});
 </script>
