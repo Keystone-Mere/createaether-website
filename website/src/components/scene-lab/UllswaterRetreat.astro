@@ -34,7 +34,7 @@ const { player = false } = Astro.props;
       <label class="check"><input id="ullswater-mask-check" type="checkbox" /> Show water mask (green)</label>
        <label class="check"><input id="ullswater-rain-check" type="checkbox" /> Show rain region (blue)</label>
       <p>Green shows the provisional new lake mask. Check that grass, rocks and shoreline remain unmasked. Blue shows full-scene rain coverage. Foreground occlusion can be refined with a future Figma mask. Vapour now rises above the lake independently of the ripple mask. Weather transitions are optional and use the existing effects. Manual controls remain available.</p>
-      <p><a href="/scene-lab/ullswater/?player=1&quality=pi4&debug=1">Fullscreen Pi 4 test</a></p>
+      <p><a id="ullswater-fullscreen" href="/scene-lab/ullswater/?player=1&quality=pi4&debug=1">Fullscreen Pi 4 test</a></p>
     </aside>
   </div>
 </main>
@@ -80,7 +80,6 @@ function toggleWeather(){
 }
 weatherButton.addEventListener('click',toggleWeather);
 for(const slider of [rainfall,activity,vapourInput])slider.addEventListener('input',stopWeatherOnManualInput);
-if(params.get('weather')==='auto')toggleWeather();
 
 if(player)document.querySelector('.ullswater-lab')?.classList.add('ullswater-player');
 const maskImage=new Image();
@@ -192,7 +191,7 @@ function reportDiagnostics(now:number,w:number,h:number){
  const fps=frames*1000/elapsed;
  const memory=(performance as Performance & {memory?:{usedJSHeapSize:number}}).memory;
  const heap=memory?`${(memory.usedJSHeapSize/1048576).toFixed(1)} MB`:'unavailable';
- if(panel)panel.textContent=`Aether V8.7.1 diagnostics\nFPS: ${fps.toFixed(1)}\nWorst frame gap: ${Math.round(worst)} ms\nFrame interval p95: ${percentile(frameIntervals,.95).toFixed(1)} ms\nJS draw avg: ${mean.toFixed(2)} ms\nJS draw p95: ${percentile(renderDurations,.95).toFixed(2)} ms\nRain strokes: ${visibleDrops}/${drops.length}\nRipples: ${ripples.length}  Vapour: ${vapours.length}\nWeather: ${weatherController.active?weatherController.label:'Manual'}\nJS heap: ${heap}\nCanvas: ${w} x ${h}${effectReport(elapsed)}`;
+ if(panel)panel.textContent=`Aether V8.7.2 diagnostics\nFPS: ${fps.toFixed(1)}\nWorst frame gap: ${Math.round(worst)} ms\nFrame interval p95: ${percentile(frameIntervals,.95).toFixed(1)} ms\nJS draw avg: ${mean.toFixed(2)} ms\nJS draw p95: ${percentile(renderDurations,.95).toFixed(2)} ms\nRain strokes: ${visibleDrops}/${drops.length}\nRipples: ${ripples.length}  Vapour: ${vapours.length}\nWeather: ${weatherController.active?weatherController.label:'Manual'}\nJS heap: ${heap}\nCanvas: ${w} x ${h}\nState: rain ${rainfall.value}%, vapour ${vapourInput.value}%\nWind ${wind.value}%, ripples ${activity.value}%\nLake ${surface.value}%, mist ${mistInput.value}%${effectReport(elapsed)}`;
  for(const key of Object.keys(costs) as (keyof typeof costs)[])costs[key]=0;measuredFrames=0;mistUpdates=0;waterPatches=0;
  windowStart=now;frames=0;worst=0;frameIntervals.length=0;renderDurations.length=0;
 }
@@ -308,6 +307,29 @@ const onRain=()=>rainOutput.textContent=`${rainfall.value}%`;
 const onWind=()=>windOutput.textContent=`${wind.value}%`;
 const onVapour=()=>vapourOutput.textContent=`${vapourInput.value}%`;
 activity.addEventListener('input',onActivity);rainfall.addEventListener('input',onRain);wind.addEventListener('input',onWind);vapourInput.addEventListener('input',onVapour);onActivity();onRain();onWind();onVapour();
+// V8.7.2: transfer a snapshot of the six environmental controls.
+const fullscreenControls = [
+ ['rain', rainfall], ['vapour', vapourInput], ['wind', wind],
+ ['ripples', activity], ['surface', surface], ['mist', mistInput]
+] as const;
+for (const [key, input] of fullscreenControls) {
+ const raw = params.get(key);
+ if (raw === null || raw.trim() === '') continue;
+ const value = Number(raw);
+ if (!Number.isFinite(value)) continue;
+ input.value = String(Math.max(Number(input.min), Math.min(Number(input.max), value)));
+}
+onRain();onVapour();onWind();onActivity();onSurface();onMist();
+const fullscreenLink = document.querySelector<HTMLAnchorElement>('#ullswater-fullscreen')!;
+function syncFullscreenLink() {
+ const url = new URL(fullscreenLink.href);
+ for (const [key, input] of fullscreenControls) url.searchParams.set(key, input.value);
+ fullscreenLink.href = url.href;
+}
+// Capture live values at navigation, including an automatic weather snapshot.
+fullscreenLink.addEventListener('click', syncFullscreenLink);
+syncFullscreenLink();
+if(params.get('weather')==='auto')toggleWeather();
 frame=requestAnimationFrame(draw);
 function onSignageMessage(event: MessageEvent) {
   if (
@@ -393,7 +415,7 @@ if (window.parent !== window) {
     location.origin
   );
 }
-const cleanup=()=>{mistInput.removeEventListener('input',onMist);surface.removeEventListener('input',onSurface);window.removeEventListener('message',onSignageMessage);weatherButton.removeEventListener('click',toggleWeather);for(const slider of [rainfall,activity,vapourInput])slider.removeEventListener('input',stopWeatherOnManualInput);cancelAnimationFrame(frame);observer.disconnect();activity.removeEventListener('input',onActivity);rainfall.removeEventListener('input',onRain);wind.removeEventListener('input',onWind);vapourInput.removeEventListener('input',onVapour);panel?.remove();};
+const cleanup=()=>{fullscreenLink.removeEventListener('click',syncFullscreenLink);mistInput.removeEventListener('input',onMist);surface.removeEventListener('input',onSurface);window.removeEventListener('message',onSignageMessage);weatherButton.removeEventListener('click',toggleWeather);for(const slider of [rainfall,activity,vapourInput])slider.removeEventListener('input',stopWeatherOnManualInput);cancelAnimationFrame(frame);observer.disconnect();activity.removeEventListener('input',onActivity);rainfall.removeEventListener('input',onRain);wind.removeEventListener('input',onWind);vapourInput.removeEventListener('input',onVapour);panel?.remove();};
 window.addEventListener('pagehide',cleanup,{once:true});
 document.addEventListener('astro:before-swap',cleanup,{once:true});
 </script>
