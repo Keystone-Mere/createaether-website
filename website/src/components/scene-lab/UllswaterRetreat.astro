@@ -168,6 +168,15 @@ let windowStart=0,frames=0,worst=0,previous=0;
 const frameIntervals:number[]=[];
 const renderDurations:number[]=[];
 let visibleDrops=0;
+ const costs={rain:0,water:0,ripples:0,mask:0,mistGeneration:0,mistComposite:0,vapour:0};
+ let measuredFrames=0,mistUpdates=0,waterPatches=0;
+ let sectionStart=0;
+ function mark(key:keyof typeof costs){if(debug){const now=performance.now();costs[key]+=now-sectionStart;sectionStart=now;}}
+ function effectReport(elapsed:number){
+ const avg=(v:number)=>(v/Math.max(1,measuredFrames)).toFixed(2);
+ return `\nRain: ${avg(costs.rain)} ms\nWater sampling: ${avg(costs.water)} ms\nRipples: ${avg(costs.ripples)} ms\nWater mask/composite: ${avg(costs.mask)} ms\nMist generation: ${avg(costs.mistGeneration)} ms/frame\nMist per update: ${(costs.mistGeneration/Math.max(1,mistUpdates)).toFixed(2)} ms\nMist composite: ${avg(costs.mistComposite)} ms\nVapour: ${avg(costs.vapour)} ms\nWater patches/frame: ${Math.round(waterPatches/Math.max(1,measuredFrames))}\nMist updates/sec: ${(mistUpdates*1000/elapsed).toFixed(1)}`;
+ }
+
 // Signage health: counts completed rendering cycles.
 let signageCompletedFrames=0;
 function percentile(values:number[],p:number){
@@ -183,7 +192,8 @@ function reportDiagnostics(now:number,w:number,h:number){
  const fps=frames*1000/elapsed;
  const memory=(performance as Performance & {memory?:{usedJSHeapSize:number}}).memory;
  const heap=memory?`${(memory.usedJSHeapSize/1048576).toFixed(1)} MB`:'unavailable';
- if(panel)panel.textContent=`Aether V7.1 diagnostics\nFPS: ${fps.toFixed(1)}\nWorst frame gap: ${Math.round(worst)} ms\nFrame interval p95: ${percentile(frameIntervals,.95).toFixed(1)} ms\nJS draw avg: ${mean.toFixed(2)} ms\nJS draw p95: ${percentile(renderDurations,.95).toFixed(2)} ms\nRain strokes: ${visibleDrops}/${drops.length}\nRipples: ${ripples.length}  Vapour: ${vapours.length}\nWeather: ${weatherController.active?weatherController.label:'Manual'}\nJS heap: ${heap}\nCanvas: ${w} x ${h}`;
+ if(panel)panel.textContent=`Aether V8.7.1 diagnostics\nFPS: ${fps.toFixed(1)}\nWorst frame gap: ${Math.round(worst)} ms\nFrame interval p95: ${percentile(frameIntervals,.95).toFixed(1)} ms\nJS draw avg: ${mean.toFixed(2)} ms\nJS draw p95: ${percentile(renderDurations,.95).toFixed(2)} ms\nRain strokes: ${visibleDrops}/${drops.length}\nRipples: ${ripples.length}  Vapour: ${vapours.length}\nWeather: ${weatherController.active?weatherController.label:'Manual'}\nJS heap: ${heap}\nCanvas: ${w} x ${h}${effectReport(elapsed)}`;
+ for(const key of Object.keys(costs) as (keyof typeof costs)[])costs[key]=0;measuredFrames=0;mistUpdates=0;waterPatches=0;
  windowStart=now;frames=0;worst=0;frameIntervals.length=0;renderDurations.length=0;
 }
 const panel=debug?document.createElement('div'):null;
@@ -199,6 +209,7 @@ function draw(now:number){frame=requestAnimationFrame(draw);const renderStart=de
    onRain();onActivity();onVapour();
    weatherState.textContent=weatherController.label;
   }
+ if(debug)sectionStart=performance.now();
  const rainLevel=Number(rainfall.value)/100;
  const windLevel=Number(wind.value)/100;
  // A single clipped drawing pass avoids an additional full-screen rain buffer.
@@ -220,6 +231,7 @@ function draw(now:number){frame=requestAnimationFrame(draw);const renderStart=de
    }
  }
  ctx.restore();
+ mark("rain");
  layerCtx.clearRect(0,0,w,h);
  if(maskCheck.checked){layerCtx.fillStyle='#29ee85';layerCtx.fillRect(0,0,w,h);layerCtx.globalCompositeOperation='destination-in';layerCtx.drawImage(mask,0,0,w,h);layerCtx.globalCompositeOperation='source-over';ctx.globalAlpha=.45;ctx.drawImage(layer,0,0);ctx.globalAlpha=1;return;}
  // V8.2: sample the existing lake image in small perspective-scaled patches.
@@ -248,19 +260,23 @@ if(surfaceLevel>0 && source?.complete && source.naturalWidth>0){
    const dw=Math.min(tw,right-x),dh=Math.min(th,bottom-y);
    const ix=Math.max(0,Math.min(sw-dw*sx,(x+dx)*sx));
    const iy=Math.max(0,Math.min(sh-dh*sy,(y+dy)*sy));
-   layerCtx.drawImage(source,ix,iy,dw*sx,dh*sy,x,y,dw,dh);
+   layerCtx.drawImage(source,ix,iy,dw*sx,dh*sy,x,y,dw,dh);if(debug)waterPatches++;
   }
  }
 }
-const intensity=Number(activity.value)/100;
+mark("water");
+ const intensity=Number(activity.value)/100;
  accumulator+=dt*intensity*28;
  while(accumulator>=1){accumulator-=1;const p=points[Math.floor(Math.random()*points.length)];const depth=Math.max(0,Math.min(1,(p.y-.47)/.35));
    const perspective=.30+1.55*Math.pow(depth,1.35);
    ripples.push({x:p.x,y:p.y,age:0,duration:.55+Math.random()*.6,size:(.006+Math.random()*.009)*perspective,growth:.011*perspective,perspective});}
  for(let i=ripples.length-1;i>=0;i--){const r=ripples[i];r.age+=dt;if(r.age>=r.duration){ripples.splice(i,1);continue;}const progress=r.age/r.duration,rx=(r.size+progress*r.growth)*w,ry=rx*.28;layerCtx.beginPath();layerCtx.ellipse(r.x*w,r.y*h,rx,ry,0,0,Math.PI*2);layerCtx.strokeStyle=`rgba(222,242,246,${(1-progress)*.68*intensity*(.55+.45*Math.min(1,r.perspective))})`;layerCtx.lineWidth=Math.max(.38,(w/1100)*(.45+.55*Math.min(1.5,r.perspective)));layerCtx.stroke();}
+ mark("ripples");
  layerCtx.save();layerCtx.globalCompositeOperation='destination-in';layerCtx.drawImage(mask,0,0,w,h);layerCtx.restore();ctx.drawImage(layer,0,0);
  // V8.5: use the approved V8.4 renderer without algorithm changes.
- atmosphericMist.draw(ctx,w,h,dt,{density:Number(mistInput.value)/100,elevation:.25,wind:windLevel,speed:.35,turbulence:.45,dispersion:.30,depth:.45,resolution:160});
+ mark("mask");
+ atmosphericMist.draw(ctx,w,h,dt,{density:Number(mistInput.value)/100,elevation:.25,wind:windLevel,speed:.35,turbulence:.45,dispersion:.30,depth:.45,resolution:160},debug);
+ if(debug){costs.mistGeneration+=atmosphericMist.metrics.generation;costs.mistComposite+=atmosphericMist.metrics.composite;mistUpdates+=atmosphericMist.metrics.updates;sectionStart=performance.now();}
  // Vapour is rendered after the masked ripple layer, directly on the main canvas.
  const vapourLevel=Number(vapourInput.value)/100;
  if(vapourLevel>0){
@@ -282,6 +298,8 @@ const intensity=Number(activity.value)/100;
   ctx.drawImage(vapourSprites[v.variant],x-size*.5,y-size*.72,size,size*1.05);
  }
  ctx.globalAlpha=1;
+ mark("vapour");
+ if(debug)measuredFrames++;
  signageCompletedFrames++;
  if(debug){renderDurations.push(performance.now()-renderStart);reportDiagnostics(now,w,h);}
 }
