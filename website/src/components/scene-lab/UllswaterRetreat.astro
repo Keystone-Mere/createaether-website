@@ -87,6 +87,19 @@ const mask=document.createElement('canvas');
 const maskCtx=mask.getContext('2d',{willReadFrequently:true})!;
 const layer=document.createElement('canvas');
 const layerCtx=layer.getContext('2d')!;
+const waterCache=document.createElement('canvas');
+const waterCtx=waterCache.getContext('2d')!;
+const scaledMask=document.createElement('canvas');
+const scaledMaskCtx=scaledMask.getContext('2d')!;
+const waterInterval=params.get('quality')==='pi4'?1000/30:0;
+let maskDirty=true,waterValid=false,lastWaterUpdate=-Infinity,lastSurfaceLevel=-1;
+let waterUpdates=0;
+function ensureScaledMask(w:number,h:number){
+ if(!maskDirty)return;
+ scaledMask.width=w;scaledMask.height=h;
+ scaledMaskCtx.drawImage(mask,0,0,w,h);
+ maskDirty=false;
+}
 let points:{x:number;y:number}[]=[];
 let ready=false;
 const mistInput=document.querySelector<HTMLInputElement>('#ullswater-mist')!;
@@ -108,12 +121,12 @@ maskImage.onload=()=>{
   const idx=(y*mask.width+x)*4+3;
   if(image.data[idx]===255 && image.data[idx-32]===255 && image.data[idx+32]===255 && image.data[idx-8*mask.width*4]===255 && image.data[idx+8*mask.width*4]===255)points.push({x:x/mask.width,y:y/mask.height});
  }
- ready=points.length>0;
+ ready=points.length>0;maskDirty=true;waterValid=false;
  status.textContent=ready?`Water mask ready: ${points.length} eligible ripple positions`:'No usable lake pixels found in water mask';
 };
 maskImage.onerror=()=>{status.textContent='Failed to load Ullswater water mask';};
 maskImage.src='/scene-lab/ullswater/ullswater-water-mask-v3.png';
-function resize(){const r=canvas.getBoundingClientRect();const d=Math.min(devicePixelRatio||1,1.5);const scale=params.get('quality')==='pi4'?Math.min(d,850/Math.max(r.width,1),480/Math.max(r.height,1)):d;canvas.width=Math.max(1,Math.round(r.width*scale));canvas.height=Math.max(1,Math.round(r.height*scale));layer.width=canvas.width;layer.height=canvas.height;}
+function resize(){const r=canvas.getBoundingClientRect();const d=Math.min(devicePixelRatio||1,1.5);const scale=params.get('quality')==='pi4'?Math.min(d,850/Math.max(r.width,1),480/Math.max(r.height,1)):d;canvas.width=Math.max(1,Math.round(r.width*scale));canvas.height=Math.max(1,Math.round(r.height*scale));layer.width=canvas.width;layer.height=canvas.height;waterCache.width=canvas.width;waterCache.height=canvas.height;maskDirty=true;waterValid=false;}
 const observer=new ResizeObserver(resize);observer.observe(canvas);
 type Ripple={x:number;y:number;age:number;duration:number;size:number;growth:number;perspective:number};
 const ripples:Ripple[]=[];let accumulator=0;let last=0;let frame=0;
@@ -173,7 +186,7 @@ let visibleDrops=0;
  function mark(key:keyof typeof costs){if(debug){const now=performance.now();costs[key]+=now-sectionStart;sectionStart=now;}}
  function effectReport(elapsed:number){
  const avg=(v:number)=>(v/Math.max(1,measuredFrames)).toFixed(2);
- return `\nRain: ${avg(costs.rain)} ms\nWater sampling: ${avg(costs.water)} ms\nRipples: ${avg(costs.ripples)} ms\nWater mask/composite: ${avg(costs.mask)} ms\nMist generation: ${avg(costs.mistGeneration)} ms/frame\nMist per update: ${(costs.mistGeneration/Math.max(1,mistUpdates)).toFixed(2)} ms\nMist composite: ${avg(costs.mistComposite)} ms\nVapour: ${avg(costs.vapour)} ms\nWater patches/frame: ${Math.round(waterPatches/Math.max(1,measuredFrames))}\nMist updates/sec: ${(mistUpdates*1000/elapsed).toFixed(1)}`;
+ return `\nRain: ${avg(costs.rain)} ms\nWater sampling: ${avg(costs.water)} ms\nRipples: ${avg(costs.ripples)} ms\nWater mask/composite: ${avg(costs.mask)} ms\nMist generation: ${avg(costs.mistGeneration)} ms/frame\nMist per update: ${(costs.mistGeneration/Math.max(1,mistUpdates)).toFixed(2)} ms\nMist composite: ${avg(costs.mistComposite)} ms\nVapour: ${avg(costs.vapour)} ms\nWater patches/frame: ${Math.round(waterPatches/Math.max(1,measuredFrames))}\nWater updates/sec: ${(waterUpdates*1000/elapsed).toFixed(1)}\nMist updates/sec: ${(mistUpdates*1000/elapsed).toFixed(1)}`;
  }
 
 // Signage health: counts completed rendering cycles.
@@ -191,8 +204,8 @@ function reportDiagnostics(now:number,w:number,h:number){
  const fps=frames*1000/elapsed;
  const memory=(performance as Performance & {memory?:{usedJSHeapSize:number}}).memory;
  const heap=memory?`${(memory.usedJSHeapSize/1048576).toFixed(1)} MB`:'unavailable';
- if(panel)panel.textContent=`Aether V8.7.2 diagnostics\nFPS: ${fps.toFixed(1)}\nWorst frame gap: ${Math.round(worst)} ms\nFrame interval p95: ${percentile(frameIntervals,.95).toFixed(1)} ms\nJS draw avg: ${mean.toFixed(2)} ms\nJS draw p95: ${percentile(renderDurations,.95).toFixed(2)} ms\nRain strokes: ${visibleDrops}/${drops.length}\nRipples: ${ripples.length}  Vapour: ${vapours.length}\nWeather: ${weatherController.active?weatherController.label:'Manual'}\nJS heap: ${heap}\nCanvas: ${w} x ${h}\nState: rain ${rainfall.value}%, vapour ${vapourInput.value}%\nWind ${wind.value}%, ripples ${activity.value}%\nLake ${surface.value}%, mist ${mistInput.value}%${effectReport(elapsed)}`;
- for(const key of Object.keys(costs) as (keyof typeof costs)[])costs[key]=0;measuredFrames=0;mistUpdates=0;waterPatches=0;
+ if(panel)panel.textContent=`Aether V8.7.3 diagnostics\nFPS: ${fps.toFixed(1)}\nWorst frame gap: ${Math.round(worst)} ms\nFrame interval p95: ${percentile(frameIntervals,.95).toFixed(1)} ms\nJS draw avg: ${mean.toFixed(2)} ms\nJS draw p95: ${percentile(renderDurations,.95).toFixed(2)} ms\nRain strokes: ${visibleDrops}/${drops.length}\nRipples: ${ripples.length}  Vapour: ${vapours.length}\nWeather: ${weatherController.active?weatherController.label:'Manual'}\nJS heap: ${heap}\nCanvas: ${w} x ${h}\nState: rain ${rainfall.value}%, vapour ${vapourInput.value}%\nWind ${wind.value}%, ripples ${activity.value}%\nLake ${surface.value}%, mist ${mistInput.value}%${effectReport(elapsed)}`;
+ for(const key of Object.keys(costs) as (keyof typeof costs)[])costs[key]=0;measuredFrames=0;mistUpdates=0;waterPatches=0;waterUpdates=0;
  windowStart=now;frames=0;worst=0;frameIntervals.length=0;renderDurations.length=0;
 }
 const panel=debug?document.createElement('div'):null;
@@ -200,6 +213,7 @@ if(panel){panel.style.cssText='position:fixed;top:12px;left:12px;z-index:9999;ba
 function draw(now:number){frame=requestAnimationFrame(draw);const renderStart=debug?performance.now():0;const dt=Math.min(.05,(now-(last||now))/1000);last=now;const w=canvas.width,h=canvas.height;ctx.clearRect(0,0,w,h);if(!w||!h)return;
  if(debug){if(!windowStart)windowStart=now;if(previous){const gap=now-previous;worst=Math.max(worst,gap);frameIntervals.push(gap);}previous=now;frames++;visibleDrops=0;}
  if(!ready)return;
+ ensureScaledMask(w,h);
   const weatherValues=weatherController.tick(dt);
   if(weatherValues){
    rainfall.value=String(Math.round(weatherValues.rain));
@@ -232,11 +246,15 @@ function draw(now:number){frame=requestAnimationFrame(draw);const renderStart=de
  ctx.restore();
  mark("rain");
  layerCtx.clearRect(0,0,w,h);
- if(maskCheck.checked){layerCtx.fillStyle='#29ee85';layerCtx.fillRect(0,0,w,h);layerCtx.globalCompositeOperation='destination-in';layerCtx.drawImage(mask,0,0,w,h);layerCtx.globalCompositeOperation='source-over';ctx.globalAlpha=.45;ctx.drawImage(layer,0,0);ctx.globalAlpha=1;return;}
+ if(maskCheck.checked){layerCtx.fillStyle='#29ee85';layerCtx.fillRect(0,0,w,h);layerCtx.globalCompositeOperation='destination-in';layerCtx.drawImage(scaledMask,0,0);layerCtx.globalCompositeOperation='source-over';ctx.globalAlpha=.45;ctx.drawImage(layer,0,0);ctx.globalAlpha=1;return;}
  // V8.2: sample the existing lake image in small perspective-scaled patches.
 const surfaceLevel=Number(surface.value)/100;
 const source=stage.querySelector<HTMLImageElement>('img');
-if(surfaceLevel>0 && source?.complete && source.naturalWidth>0){
+const waterActive=surfaceLevel>0 && !!source?.complete && source.naturalWidth>0;
+if(!waterActive)waterValid=false;
+const refreshWater=waterActive && (!waterValid || lastSurfaceLevel!==surfaceLevel || now-lastWaterUpdate>=waterInterval-.5);
+if(refreshWater && source){
+ waterCtx.clearRect(0,0,w,h);
  const t=now*.001, sw=source.naturalWidth, sh=source.naturalHeight;
  const sx=sw/w, sy=sh/h;
  const tw=Math.max(12,Math.round(w/40)), th=Math.max(4,Math.round(h/85));
@@ -259,19 +277,25 @@ if(surfaceLevel>0 && source?.complete && source.naturalWidth>0){
    const dw=Math.min(tw,right-x),dh=Math.min(th,bottom-y);
    const ix=Math.max(0,Math.min(sw-dw*sx,(x+dx)*sx));
    const iy=Math.max(0,Math.min(sh-dh*sy,(y+dy)*sy));
-   layerCtx.drawImage(source,ix,iy,dw*sx,dh*sy,x,y,dw,dh);if(debug)waterPatches++;
+   waterCtx.drawImage(source,ix,iy,dw*sx,dh*sy,x,y,dw,dh);if(debug)waterPatches++;
   }
  }
 }
 mark("water");
+ if(refreshWater){
+  waterCtx.save();waterCtx.globalCompositeOperation='destination-in';waterCtx.drawImage(scaledMask,0,0);waterCtx.restore();
+  waterValid=true;lastWaterUpdate=now;lastSurfaceLevel=surfaceLevel;if(debug)waterUpdates++;
+ }
+ if(waterActive && waterValid)ctx.drawImage(waterCache,0,0);
+ mark("mask");
  const intensity=Number(activity.value)/100;
  accumulator+=dt*intensity*28;
  while(accumulator>=1){accumulator-=1;const p=points[Math.floor(Math.random()*points.length)];const depth=Math.max(0,Math.min(1,(p.y-.47)/.35));
    const perspective=.30+1.55*Math.pow(depth,1.35);
    ripples.push({x:p.x,y:p.y,age:0,duration:.55+Math.random()*.6,size:(.006+Math.random()*.009)*perspective,growth:.011*perspective,perspective});}
- for(let i=ripples.length-1;i>=0;i--){const r=ripples[i];r.age+=dt;if(r.age>=r.duration){ripples.splice(i,1);continue;}const progress=r.age/r.duration,rx=(r.size+progress*r.growth)*w,ry=rx*.28;layerCtx.beginPath();layerCtx.ellipse(r.x*w,r.y*h,rx,ry,0,0,Math.PI*2);layerCtx.strokeStyle=`rgba(222,242,246,${(1-progress)*.68*intensity*(.55+.45*Math.min(1,r.perspective))})`;layerCtx.lineWidth=Math.max(.38,(w/1100)*(.45+.55*Math.min(1.5,r.perspective)));layerCtx.stroke();}
+ for(let i=ripples.length-1;i>=0;i--){const r=ripples[i];r.age+=dt;if(r.age>=r.duration){ripples.splice(i,1);continue;}if(intensity<=0)continue;const progress=r.age/r.duration,rx=(r.size+progress*r.growth)*w,ry=rx*.28;layerCtx.beginPath();layerCtx.ellipse(r.x*w,r.y*h,rx,ry,0,0,Math.PI*2);layerCtx.strokeStyle=`rgba(222,242,246,${(1-progress)*.68*intensity*(.55+.45*Math.min(1,r.perspective))})`;layerCtx.lineWidth=Math.max(.38,(w/1100)*(.45+.55*Math.min(1.5,r.perspective)));layerCtx.stroke();}
  mark("ripples");
- layerCtx.save();layerCtx.globalCompositeOperation='destination-in';layerCtx.drawImage(mask,0,0,w,h);layerCtx.restore();ctx.drawImage(layer,0,0);
+ if(intensity>0 && ripples.length){layerCtx.save();layerCtx.globalCompositeOperation='destination-in';layerCtx.drawImage(scaledMask,0,0);layerCtx.restore();ctx.drawImage(layer,0,0);}
  // V8.5: use the approved V8.4 renderer without algorithm changes.
  mark("mask");
  atmosphericMist.draw(ctx,w,h,dt,{density:Number(mistInput.value)/100,elevation:.25,wind:windLevel,speed:.35,turbulence:.45,dispersion:.30,depth:.45,resolution:160},debug);
