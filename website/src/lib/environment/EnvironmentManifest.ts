@@ -1,0 +1,2 @@
+export interface EnvironmentManifest { version:1; id:string; name:string; background:string; masks?:{mist?:string;water?:string}; defaults:{mist:number;wind:number} }
+export const ullswater:EnvironmentManifest={version:1,id:'ullswater',name:'Ullswater (test asset)',background:'/scene-lab/ullswater/ullswater-background.jpg',masks:{water:'/scene-lab/ullswater/ullswater-water-mask-v3.png'},defaults:{mist:.35,wind:.2}};
