@@ -1,0 +1,42 @@
+---
+import { ullswater } from '../../../lib/environment/EnvironmentManifest';
+import { environments } from '../../../lib/environment/EnvironmentRegistry';
+---
+<html lang="en"><head><meta charset="utf-8"/><meta name="viewport" content="width=device-width, initial-scale=1"/><title>Aether Effect Laboratory</title></head><body>
+<main><h1>Aether Effect Laboratory V1.3</h1><p>Reusable engine foundation | Atmospheric mist, rainfall and lighting</p><div class="scene"><img id="background" src={ullswater.background} alt="Environment test background"/><canvas id="effects"></canvas></div>
+<section><label>Environment <select id="scene">{environments.map(e => <option value={e.id}>{e.name}</option>)}<option value="custom" disabled>Custom upload</option></select></label><label>Test another background <input id="upload" type="file" accept="image/*"/></label><label>Mist intensity <output id="value">35%</output><input id="mist" type="range" min="0" max="100" value="35"/></label><label>Rain intensity <output id="rain-value">0%</output><input id="rain" type="range" min="0" max="100" value="0"/></label><label>Wind <output id="wind-value">20%</output><input id="wind" type="range" min="-100" max="100" value="20"/></label><label>Lighting <select id="lighting"><option value="neutral">Neutral</option><option value="bright">Bright daylight</option><option value="overcast">Overcast</option><option value="dusk">Dusk</option><option value="night">Night</option></select></label><label>Hardware profile <select id="profile"><option value="pi4">Raspberry Pi</option><option value="economy">Economy</option><option value="standard">Standard</option></select></label><button id="pause">Pause</button><button id="fullscreen">Fullscreen</button><p id="asset-status" role="status"></p><p id="diagnostics" role="status">Initialising...</p></section></main>
+<script>
+import {EnvironmentalRuntime} from '../../../lib/environment/EnvironmentalRuntime';
+import {LightingEffect,normaliseLighting} from '../../../lib/environment/LightingEffect';
+import {RainfallEffect} from '../../../lib/environment/RainfallEffect';
+import {MistAdapter} from '../../../lib/environment/MistAdapter';
+import {profiles} from '../../../lib/environment/HardwareProfiles';
+import {ullswater} from '../../../lib/environment/EnvironmentManifest';
+import { environments } from '../../../lib/environment/EnvironmentRegistry';
+const canvas=document.querySelector<HTMLCanvasElement>('#effects')!;const img=document.querySelector<HTMLImageElement>('#background')!;const scene=img.parentElement!;const mist=document.querySelector<HTMLInputElement>('#mist')!;const value=document.querySelector<HTMLOutputElement>('#value')!;const diag=document.querySelector<HTMLElement>('#diagnostics')!;const profile=document.querySelector<HTMLSelectElement>('#profile')!;const pause=document.querySelector<HTMLButtonElement>('#pause')!;const upload=document.querySelector<HTMLInputElement>('#upload')!;let url:string|undefined;let paused=false;
+const runtime=new EnvironmentalRuntime(canvas,[new MistAdapter(),new RainfallEffect()],profiles.pi4,ullswater.defaults,s=>diag.textContent=s);runtime.start();
+const rain=document.querySelector<HTMLInputElement>('#rain')!;
+const wind=document.querySelector<HTMLInputElement>('#wind')!;
+const lighting=document.querySelector<HTMLSelectElement>('#lighting')!;
+const lightingEffect=new LightingEffect(scene);
+const sync=()=>{value.textContent=mist.value+'%';document.querySelector('#rain-value')!.textContent=rain.value+'%';document.querySelector('#wind-value')!.textContent=wind.value+'%';runtime.setState({mist:Number(mist.value)/100,rain:Number(rain.value)/100,wind:Number(wind.value)/100,lighting:normaliseLighting(lighting.value)});};
+mist.oninput=rain.oninput=wind.oninput=sync;lighting.onchange=()=>{lightingEffect.setPreset(normaliseLighting(lighting.value));sync();};lightingEffect.setPreset(normaliseLighting(lighting.value));sync();profile.onchange=()=>runtime.setProfile(profiles[profile.value as keyof typeof profiles]);pause.onclick=()=>{paused=!paused;if(paused)runtime.stop();else runtime.start();pause.textContent=paused?'Resume':'Pause';};
+const selector=document.querySelector<HTMLSelectElement>('#scene')!;
+const status=document.querySelector<HTMLElement>('#asset-status')!;
+let active='ullswater';let request=0;let disposed=false;
+async function switchBackground(src:string,id:string,objectUrl?:string){
+ const token=++request;
+ status.textContent='Loading background...';
+ try{
+  const test=new Image();test.src=src;await test.decode();
+  if(disposed||token!==request){if(objectUrl)URL.revokeObjectURL(objectUrl);return;}
+  const previous=url;img.src=src;url=objectUrl;active=id;selector.value=id;
+  if(previous)URL.revokeObjectURL(previous);
+  status.textContent='';
+ }catch{if(objectUrl)URL.revokeObjectURL(objectUrl);if(!disposed&&token===request){selector.value=active;status.textContent='Background could not be loaded';}}
+}
+selector.onchange=()=>{const entry=environments.find(e=>e.id===selector.value);if(entry){upload.value='';void switchBackground(entry.background,entry.id);}};
+upload.onchange=()=>{const file=upload.files?.[0];if(!file)return;const next=URL.createObjectURL(file);void switchBackground(next,'custom',next);};
+document.querySelector<HTMLButtonElement>('#fullscreen')!.onclick=()=>{if(document.fullscreenElement)void document.exitFullscreen();else void scene.requestFullscreen().catch(e=>diag.textContent=String(e));};window.addEventListener('pagehide',()=>{disposed=true;request++;runtime.destroy();if(url)URL.revokeObjectURL(url);},{once:true});
+</script>
+<style>body{margin:0;background:#101820;color:#e6edf2;font:16px system-ui}main{max-width:1200px;margin:auto;padding:24px}h1{font-size:26px}.scene{position:relative;aspect-ratio:16/9;background:#000;overflow:hidden;transition:filter 1800ms ease-in-out}.scene img,.scene canvas{position:absolute;inset:0;width:100%;height:100%;object-fit:fill}.scene:fullscreen{width:100%;height:100%;aspect-ratio:auto}.scene:fullscreen img,.scene:fullscreen canvas{width:max(100vw,177.7778vh);height:max(100vh,56.25vw);inset:auto;left:50%;top:50%;margin:0;transform:translate(-50%,-50%);object-fit:fill}section{display:flex;flex-wrap:wrap;gap:20px;align-items:center;padding:20px 0}label{display:flex;flex-direction:column;gap:8px}button,select,input{font:inherit}button,select{padding:8px}#diagnostics{font-family:monospace;width:100%}</style></body></html>
