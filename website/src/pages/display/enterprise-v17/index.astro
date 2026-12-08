@@ -1,0 +1,163 @@
+---
+import { ullswater } from '../../../lib/environment/EnvironmentManifest';
+---
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"/><meta name="viewport" content="width=device-width, initial-scale=1"/><title>Aether Enterprise Player V1.7</title></head>
+<body>
+<main id="stage" aria-label="Aether environmental canvas"><div id="scene"><img id="background" src={ullswater.background} alt="" /><canvas id="effects" aria-hidden="true"></canvas></div><pre id="diagnostics" hidden aria-live="off"></pre></main>
+<script>
+import {EnvironmentalRuntimeV132} from '../../../lib/environment/EnvironmentalRuntimeV132';
+import {LightingEffectV133} from '../../../lib/environment/LightingEffectV133';
+import type {EnvironmentalState} from '../../../lib/environment/EnvironmentalState';
+import {EnvironmentalStateControllerV14,environmentPresets,cyclePreset,type PresetId} from '../../../lib/environment/EnvironmentalStateControllerV14';
+import {RainfallEffect} from '../../../lib/environment/RainfallEffect';
+import {MistAdapter} from '../../../lib/environment/MistAdapter';
+import {profiles} from '../../../lib/environment/HardwareProfiles';
+import {environments} from '../../../lib/environment/EnvironmentRegistry';
+import {defaultConfiguration,loadConfiguration,parseConfiguration,scheduledPreset,type PlayerConfiguration} from '../../../lib/environment/PlayerConfigurationV15';
+import {PlayerTelemetryV16,parseHost,type HostMetrics} from '../../../lib/environment/PlayerTelemetryV16';
+
+const img=document.querySelector<HTMLImageElement>('#background')!;
+const canvas=document.querySelector<HTMLCanvasElement>('#effects')!;
+const scene=document.querySelector<HTMLElement>('#scene')!;
+const diag=document.querySelector<HTMLElement>('#diagnostics')!;
+const known=environments.map(e=>e.id);
+const storage=()=>window.localStorage;
+const local=location.protocol==='http:'&&(location.hostname==='127.0.0.1'||location.hostname==='localhost');
+const telemetry=new PlayerTelemetryV16(storage,performance.now());
+const defaultPlayer=():PlayerConfiguration=>({...defaultConfiguration(),mode:'schedule'});
+let config=defaultPlayer(),configSource='safe default',active='ullswater';
+let runtime:EnvironmentalRuntimeV132|undefined,controller:EnvironmentalStateControllerV14|undefined;
+let target:PresetId|undefined,applied:EnvironmentalState|undefined,cycleStart=0,disposed=false,fault=false,booted=false;
+let lastReport='Starting',health='starting',disk=local?'Waiting for local server':'Local logging requires the loopback server',host:HostMetrics|null=null;
+let lastHistory='',lastEvent='',lastPost=performance.now(),busy=false;
+let pending:ReturnType<typeof payload>|undefined,request:AbortController|undefined;
+const lighting=new LightingEffectV133(scene,img,canvas);
+
+async function readConfig(){
+ if(local){
+  const abort=new AbortController(),timer=setTimeout(()=>abort.abort(),2500);
+  try{
+   const response=await fetch('/__aether/config',{cache:'no-store',signal:abort.signal});
+   if(response.ok){const text=await response.text();if(text.length>65536)throw Error('Configuration too large');
+    config=parseConfiguration(text,known);configSource='local configuration file';return;}
+   if(response.status!==404)throw Error('Configuration endpoint rejected request');
+  }catch{telemetry.event('config-fault','Local configuration unavailable or invalid; trying saved browser settings.');}
+  finally{clearTimeout(timer);}
+ }
+ const saved=loadConfiguration(storage,known);
+ if(saved.saved){config=saved.config;configSource='saved browser configuration';}
+ else{config=defaultPlayer();configSource='safe default schedule';}
+}
+function desired(now:number):PresetId|undefined {
+ if(config.mode==='cycle')return cyclePreset(now-cycleStart);
+ if(config.mode==='schedule'){const d=new Date();return scheduledPreset(config.schedule,d.getHours()*60+d.getMinutes());}
+ return undefined;
+}
+function apply(state:EnvironmentalState,immediate=false){
+ if(immediate||!applied||state.lighting!==applied.lighting)lighting.setPreset(state.lighting,'optimised',immediate);
+ if(!applied||state.mist!==applied.mist||state.rain!==applied.rain||state.wind!==applied.wind||state.lighting!==applied.lighting)runtime?.setState(state);
+ applied=state;
+}
+function step(now:number){
+ if(disposed||fault||document.hidden||!controller)return;
+ const next=desired(now);
+ if(next&&next!==target){target=next;apply(controller.setTarget(environmentPresets[next].state,now));telemetry.event('ambience',next);}
+ if(controller.transitioning)apply(controller.tick(now));
+}
+function fail(detail:string){
+ if(fault)return;fault=true;booted=true;telemetry.rendererFault(performance.now());telemetry.event('presentation-fault',detail);
+ runtime?.stop();canvas.style.display='none';lastReport='Static background fallback: '+detail;
+}
+async function start(){
+ await readConfig();
+ if(disposed)return;
+ const selected=environments.find(e=>e.id===config.environment);
+ if(selected){
+  try{
+   const test=new Image();test.src=selected.background;
+   let timeout:ReturnType<typeof setTimeout>|undefined;
+   try{await Promise.race([test.decode(),new Promise<never>((_,reject)=>{timeout=setTimeout(()=>reject(Error('Asset timeout')),5000);})]);}
+   finally{if(timeout!==undefined)clearTimeout(timeout);}
+   if(disposed)return;img.src=selected.background;active=selected.id;
+  }catch{telemetry.event('asset-fault','Configured background unavailable; using Ullswater fallback.');}
+ }
+ if(disposed)return;
+ const now=performance.now();cycleStart=now;target=desired(now);
+ const state=target?environmentPresets[target].state:config.state;
+ controller=new EnvironmentalStateControllerV14(state);
+ try{
+  runtime=new EnvironmentalRuntimeV132(canvas,[new MistAdapter(),new RainfallEffect()],profiles[config.profile],state,(report,sample)=>{
+   lastReport=report;
+   if(!sample){fail('Renderer stopped');return;}
+   if(!document.hidden)telemetry.render(sample,performance.now());
+  });
+  apply(state,true);telemetry.reset(now);runtime.start();
+ }catch{fail('Renderer initialisation failed');}
+ booted=true;telemetry.event('configuration',configSource+' | '+active+' | '+config.mode);
+}
+function after<T>(items:T[],key:string,identify:(v:T)=>string,limit:number){
+ const index=key?items.findIndex(v=>identify(v)===key):-1;
+ return items.slice(index+1,index+1+limit);
+}
+const eventKey=(e:{timestamp:string;kind:string;detail:string})=>JSON.stringify(e);
+function payload(){
+ const snap=telemetry.export();
+ const history=after(snap.history,lastHistory,r=>r.timestamp,60);
+ const events=after(snap.events,lastEvent,eventKey,40);
+ return {schemaVersion:1,engineVersion:'1.7',playerId:snap.playerId,identityPersistent:snap.identityPersistent,
+  sessionId:snap.sessionId,sentAt:new Date().toISOString(),presentation:'viewport',
+  viewport:{width:innerWidth,height:innerHeight},history,events};
+}
+async function persist(now:number){
+ if(disposed||!local||busy||now-lastPost<15000)return;
+ lastPost=now;busy=true;pending??=payload();
+ const packet=pending;
+ const abort=new AbortController();request=abort;
+ const timer=setTimeout(()=>abort.abort(),7000);
+ try{
+  const response=await fetch('/__aether/telemetry',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(packet),cache:'no-store',signal:abort.signal});
+  if(!response.ok)throw Error('Log server rejected batch');
+  const result=await response.json();
+  if(result.accepted!==true)throw Error('No acknowledgement');
+  if(packet.history.length)lastHistory=packet.history[packet.history.length-1].timestamp;
+  if(packet.events.length)lastEvent=eventKey(packet.events[packet.events.length-1]);
+  pending=undefined;disk='Local telemetry saved';
+  try{host=parseHost(result.host);}catch{host=null;}
+ }catch{disk='Local storage unavailable; retrying';}
+ finally{clearTimeout(timer);request=undefined;busy=false;}
+}
+function statusTick(){
+ if(!booted)return;
+ const now=performance.now();
+ const current=telemetry.tick(now,{environment:active,profile:config.profile,mode:config.mode,paused:false,hidden:document.hidden,fullscreen:document.fullscreenElement!==null});
+ health=current.health;
+ if(!diag.hidden){
+  diag.textContent='AETHER V1.7 | '+health.toUpperCase()+' | '+config.mode+' | '+active+'\n'+lastReport+
+   '\n'+configSource+' | '+(target||'manual')+'\n'+disk+' | '+current.historyCount+' session records'+
+   '\n'+(host?'Host '+host.timestamp+' | '+(host.temperatureC??'n/a')+' C | '+(host.availableMemoryMiB??'n/a')+' MiB RAM | throttle '+(host.throttled??'n/a'):'Host metrics unavailable')+
+   '\nD: hide diagnostics';
+ }
+ void persist(now);
+}
+function key(e:KeyboardEvent){if(!e.repeat&&!e.ctrlKey&&!e.altKey&&!e.metaKey&&e.key.toLowerCase()==='d'){diag.hidden=!diag.hidden;}}
+function visible(){const now=performance.now();telemetry.reset(now);if(!document.hidden){runtime?.resetMetrics();controller?.hold();target=undefined;step(now);}}
+function resized(){telemetry.reset(performance.now());}
+document.addEventListener('keydown',key);document.addEventListener('visibilitychange',visible);window.addEventListener('resize',resized);
+const stateTimer=setInterval(()=>step(performance.now()),100);
+const statusTimer=setInterval(statusTick,1000);
+window.addEventListener('pagehide',e=>{
+ if(e.persisted)return;
+ disposed=true;request?.abort();clearInterval(stateTimer);clearInterval(statusTimer);runtime?.destroy();
+ document.removeEventListener('keydown',key);document.removeEventListener('visibilitychange',visible);window.removeEventListener('resize',resized);
+});
+void start().catch(()=>fail('Player startup failed'));
+</script>
+<style>
+html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#000;cursor:none}
+#stage,#scene{position:absolute;inset:0;overflow:hidden}
+#scene img,#scene canvas{position:absolute;width:max(100vw,177.7778vh);height:max(100vh,56.25vw);left:50%;top:50%;transform:translate(-50%,-50%);object-fit:fill;transition:filter 1800ms ease-in-out,opacity 1800ms ease-in-out}
+#diagnostics{position:absolute;top:12px;left:12px;margin:0;padding:12px;max-width:calc(100% - 48px);background:#101719;color:#e6edf2;font:14px/1.5 monospace;white-space:pre-wrap;overflow-wrap:anywhere;pointer-events:none}
+#diagnostics[hidden]{display:none}
+</style>
+</body></html>
