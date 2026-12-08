@@ -1,0 +1,356 @@
+---
+import { ullswater } from '../../../lib/environment/EnvironmentManifest';
+import { environments } from '../../../lib/environment/EnvironmentRegistry';
+---
+<html lang="en"><head><meta charset="utf-8"/><meta name="viewport" content="width=device-width, initial-scale=1"/><title>Aether Effect Laboratory</title></head><body>
+<main><h1>Aether Effect Laboratory V1.6</h1><p>Local player telemetry | Saved configuration and approved renderer unchanged</p><div id="stage"><div class="scene"><img id="background" src={ullswater.background} alt="Environment test background"/><canvas id="effects"></canvas></div><pre id="fullscreen-diag" hidden></pre></div>
+<section><label>Environment <select id="scene">{environments.map(e => <option value={e.id}>{e.name}</option>)}<option value="custom" disabled>Custom upload</option></select></label><label>Test another background <input id="upload" type="file" accept="image/*"/></label><label>Mist intensity <output id="value">35%</output><input id="mist" type="range" min="0" max="100" value="35"/></label><label>Rain intensity <output id="rain-value">0%</output><input id="rain" type="range" min="0" max="100" value="0"/></label><label>Wind <output id="wind-value">20%</output><input id="wind" type="range" min="-100" max="100" value="20"/></label><label>Lighting <select id="lighting"><option value="neutral">Neutral</option><option value="bright">Bright daylight</option><option value="overcast">Overcast</option><option value="dusk">Dusk</option><option value="night">Night</option></select></label><label>Hardware profile <select id="profile"><option value="pi4">Raspberry Pi</option><option value="economy">Economy</option><option value="standard">Standard</option></select></label><button id="pause">Pause effects</button><button id="fullscreen">Fullscreen</button><p id="asset-status" role="status"></p><p id="diagnostics" role="status">Initialising...</p></section>
+<h2>Environmental state</h2>
+<section aria-label="Environmental automation">
+<label>Control mode <select id="control-mode"><option value="manual">Manual</option><option value="cycle">Automatic demo cycle</option><option value="schedule">Local-time schedule</option></select></label>
+<label>Named ambience <select id="preset"><option value="morning">Clear morning</option><option value="afternoon">Peaceful afternoon</option><option value="coastal">Coastal mist</option><option value="rainfall">Gentle rainfall</option><option value="evening">Autumn evening</option><option value="night">Still night</option></select></label>
+<button id="apply-preset">Apply ambience</button>
+<label>Schedule preview time <input id="preview-hour" type="time" value="18:00"/></label>
+<button id="preview">Preview time</button>
+<p id="controller-status" role="status">Manual</p>
+</section>
+<p class="hint">Demo cycle: six ambiences, 20 seconds per ambience, including an 8-second mist/rain/wind transition. Lighting changes using the existing 1.8-second transition. Local schedule follows the applied schedule below (device local time). Preview time does not change the system clock. Manual sliders or applying a preset override automation. Pause effects stops the canvas and automated state updates; manual controls remain available. CSS lighting already in transition can finish. Resume follows current schedule if selected. D toggles fullscreen diagnostics.</p>
+<h2>Daily schedule</h2>
+<section aria-label="Daily schedule">
+<label>Morning <input type="time" id="morning-time" value="06:00" required/></label>
+<label>Afternoon <input type="time" id="afternoon-time" value="12:00" required/></label>
+<label>Evening <input type="time" id="evening-time" value="18:00" required/></label>
+<label>Night <input type="time" id="night-time" value="22:00" required/></label>
+<button id="apply-schedule">Apply schedule</button>
+<p id="schedule-status" role="status">Device local time; night wraps around midnight.</p>
+</section>
+<h2>Player configuration</h2>
+<section aria-label="Player configuration">
+<button id="save-config">Save configuration</button>
+<button id="export-config">Export JSON</button>
+<label>Import JSON <input type="file" id="import-config" accept=".json,application/json"/></label>
+<button id="reset-config">Load defaults</button>
+<p id="config-status" role="status">Loading configuration...</p>
+</section>
+<p class="hint">Save explicitly to restore settings on the next launch in the same browser profile and origin. Import and load defaults apply settings without overwriting the saved configuration until Save is clicked. Demo cycles start from morning after restart; local schedules follow the current time. Temporary uploaded backgrounds cannot be saved or exported. Export a JSON backup for another installation. Paused state is not persisted.</p>
+<h2>Player telemetry</h2>
+<section aria-label="Player telemetry">
+<div id="telemetry-panel">
+<p id="player-id"></p>
+<p id="health-state" role="status">Starting</p>
+<pre id="telemetry-live">Collecting renderer samples...</pre>
+<p id="telemetry-history"></p>
+<button id="export-telemetry">Export telemetry JSON</button>
+<button id="host-toggle">Enable local host metrics</button>
+<p id="telemetry-status" role="status"></p>
+<pre id="host-metrics">Host metrics disabled. Browser telemetry is available independently.</pre>
+</div>
+</section>
+<p class="hint">Health: starting for five seconds after a rendering reset; degraded after three consecutive eligible samples below 50 FPS; stalled if no renderer sample is reported for more than five seconds. Hidden and intentional pause are not reported as failures. This is a local session heartbeat, not a remote availability check. History is held in memory (last 720 five-second records, 200 events and 240 host records) and is not retained on restart unless exported. The player ID persists in the same browser profile and origin, independent of scene configuration. Optional host metrics require the companion loopback server, not Astro dev. No cloud requests are sent by telemetry.</p>
+</main>
+<script>
+import {PlayerTelemetryV16,parseHost,type HostMetrics} from '../../../lib/environment/PlayerTelemetryV16';
+import {EnvironmentalRuntimeV132} from '../../../lib/environment/EnvironmentalRuntimeV132';
+import {LightingEffectV133} from '../../../lib/environment/LightingEffectV133';
+import {normaliseLighting} from '../../../lib/environment/LightingEffect';
+import type {EnvironmentalState} from '../../../lib/environment/EnvironmentalState';
+import {EnvironmentalStateControllerV14,environmentPresets,cyclePreset,type PresetId} from '../../../lib/environment/EnvironmentalStateControllerV14';
+import {RainfallEffect} from '../../../lib/environment/RainfallEffect';
+import {MistAdapter} from '../../../lib/environment/MistAdapter';
+import {profiles} from '../../../lib/environment/HardwareProfiles';
+import {environments} from '../../../lib/environment/EnvironmentRegistry';
+
+import {defaultConfiguration,loadConfiguration,saveConfiguration,validateConfiguration,parseConfiguration,scheduledPreset,validateSchedule,parseTime,formatTime,MAX_CONFIG_BYTES,type PlayerConfiguration,type DailySchedule,type ControlMode} from '../../../lib/environment/PlayerConfigurationV15';
+
+const get=<T extends HTMLElement>(id:string)=>document.getElementById(id) as T;
+const canvas=get<HTMLCanvasElement>('effects'),img=get<HTMLImageElement>('background');
+const scene=img.parentElement!, stage=get<HTMLElement>('stage');
+const overlay=get<HTMLElement>('fullscreen-diag'),diag=get<HTMLElement>('diagnostics');
+const mist=get<HTMLInputElement>('mist'),rain=get<HTMLInputElement>('rain'),wind=get<HTMLInputElement>('wind');
+const lighting=get<HTMLSelectElement>('lighting'),profile=get<HTMLSelectElement>('profile');
+const modeSelect=get<HTMLSelectElement>('control-mode'),presetSelect=get<HTMLSelectElement>('preset');
+const controllerStatus=get<HTMLElement>('controller-status'),pause=get<HTMLButtonElement>('pause');
+const selector=get<HTMLSelectElement>('scene'),upload=get<HTMLInputElement>('upload'),status=get<HTMLElement>('asset-status');
+type Mode=ControlMode;
+const knownEnvironments=environments.map(e=>e.id);
+const storage=()=>window.localStorage;
+const telemetry=new PlayerTelemetryV16(storage,performance.now());
+const loaded=loadConfiguration(storage,knownEnvironments);
+let schedule:DailySchedule={...defaultConfiguration().schedule};
+const configStatus=get<HTMLElement>('config-status');
+const scheduleStatus=get<HTMLElement>('schedule-status');
+const scheduleFields=['morning','afternoon','evening','night'] as const;
+let configRequest=0;
+function dirty(){setText(configStatus,'Unsaved settings. Click Save configuration to restore them on restart.');}
+function localPreset(){const now=new Date();return scheduledPreset(schedule,now.getHours()*60+now.getMinutes());}
+function showSchedule(){for(const field of scheduleFields)get<HTMLInputElement>(field+'-time').value=formatTime(schedule[field]);setText(scheduleStatus,'Applied schedule (device local time); night wraps around midnight.');}
+let mode:Mode='manual', target:PresetId|undefined;
+let cycleStart=0,pausedAt=0,paused=false,showDiagnostics=false,disposed=false;
+let applied:EnvironmentalState|undefined;
+const initial:EnvironmentalState={mist:Number(mist.value)/100,rain:Number(rain.value)/100,wind:Number(wind.value)/100,lighting:normaliseLighting(lighting.value)};
+const controller=new EnvironmentalStateControllerV14(initial);
+const lightingEffect=new LightingEffectV133(scene,img,canvas);
+const refreshOverlay=()=>{overlay.hidden=!(showDiagnostics&&document.fullscreenElement===stage);};
+const runtime=new EnvironmentalRuntimeV132(canvas,[new MistAdapter(),new RainfallEffect()],profiles.pi4,initial,(s,sample)=>{
+ diag.textContent=s;
+ if(!sample){telemetry.rendererFault(performance.now());paused=true;controller.hold();pause.disabled=true;return;}
+ if(!paused&&!document.hidden)telemetry.render(sample,performance.now());
+ if(!overlay.hidden)overlay.textContent=`AETHER V1.6 | ${mode} | ${target?environmentPresets[target].name:'Custom'}\n${s}\nMist ${mist.value}% | Rain ${rain.value}% | Wind ${wind.value}% | ${lighting.value}\nD: diagnostics`;
+});
+function setText(element:HTMLElement,text:string){if(element.textContent!==text)element.textContent=text;}
+function setValue(element:HTMLInputElement|HTMLSelectElement,value:string){if(element.value!==value)element.value=value;}
+function apply(state:EnvironmentalState,immediate=false){
+ if(immediate||!applied||state.lighting!==applied.lighting)lightingEffect.setPreset(state.lighting,'optimised',immediate);
+ if(!applied||state.mist!==applied.mist||state.rain!==applied.rain||state.wind!==applied.wind||state.lighting!==applied.lighting)runtime.setState(state);
+ applied=state;
+ const channels=[{input:mist,value:state.mist,id:'value'},{input:rain,value:state.rain,id:'rain-value'},{input:wind,value:state.wind,id:'wind-value'}];
+ for(const c of channels){const value=String(Math.round(c.value*100));setValue(c.input,value);setText(get(c.id),value+'%');}
+ setValue(lighting,state.lighting);
+}
+function report(){
+ const description=target?environmentPresets[target].name:'Custom settings';
+ const phase=paused?'Paused':controller.transitioning?'Transitioning':'Stable';
+ setText(controllerStatus,`${mode==='manual'?'Manual':mode==='cycle'?'Demo cycle':'Local schedule'} | ${description} | ${phase}`);
+}
+function selectTarget(id:PresetId,now:number){
+ target=id;presetSelect.value=id;
+ apply(controller.setTarget(environmentPresets[id].state,now));
+ report();
+}
+function step(now:number){
+ if(paused||document.hidden||disposed)return;
+ if(mode!=='manual'){
+  const next=mode==='cycle'?cyclePreset(now-cycleStart):localPreset();
+  if(next!==target)selectTarget(next,now);
+ }
+ if(controller.transitioning)apply(controller.tick(now));
+ report();
+}
+function selectMode(next:Mode){
+ mode=next;modeSelect.value=next;target=undefined;
+ controller.hold();
+ const now=performance.now();
+ if(next==='cycle')cycleStart=paused?pausedAt:now;
+ step(now);report();
+}
+function manualChange(patch:Partial<EnvironmentalState>){
+ selectMode('manual');
+ apply(controller.setManual({...controller.snapshot(),...patch}));
+ report();dirty();
+}
+mist.oninput=()=>manualChange({mist:Number(mist.value)/100});
+rain.oninput=()=>manualChange({rain:Number(rain.value)/100});
+wind.oninput=()=>manualChange({wind:Number(wind.value)/100});
+lighting.onchange=()=>manualChange({lighting:normaliseLighting(lighting.value)});
+modeSelect.onchange=()=>{selectMode(modeSelect.value as Mode);dirty();};
+function manualPreset(id:PresetId){
+ selectMode('manual');
+ if(paused){target=id;presetSelect.value=id;apply(controller.setManual(environmentPresets[id].state));report();}
+ else selectTarget(id,performance.now());
+ dirty();
+}
+get<HTMLButtonElement>('apply-preset').onclick=()=>{
+ const id=presetSelect.value;
+ if(Object.prototype.hasOwnProperty.call(environmentPresets,id))manualPreset(id as PresetId);
+};
+get<HTMLButtonElement>('preview').onclick=()=>{
+ const input=get<HTMLInputElement>('preview-hour');
+ if(!input.reportValidity()||input.value==='')return;
+ manualPreset(scheduledPreset(schedule,parseTime(input.value)));
+};
+profile.onchange=()=>{runtime.setProfile(profiles[profile.value as keyof typeof profiles]);telemetry.reset(performance.now());dirty();};
+pause.onclick=()=>{
+ const now=performance.now();
+ paused=!paused;telemetry.reset(now);
+ if(paused){pausedAt=now;controller.hold();runtime.stop();}
+ else{
+  if(mode==='cycle')cycleStart+=now-pausedAt;
+  if(target){
+   const resume=mode==='schedule'?localPreset():target;
+   selectTarget(resume,now);
+  }
+  runtime.start();step(now);
+ }
+ pause.textContent=paused?'Resume effects':'Pause effects';report();
+};
+let active='ullswater',request=0,url:string|undefined;
+let assetPending=false;
+async function switchBackground(src:string,id:string,objectUrl?:string){
+ const token=++request;assetPending=true;status.textContent='Loading background...';
+ try{
+  const test=new Image();test.src=src;await test.decode();
+  if(disposed||token!==request){if(objectUrl)URL.revokeObjectURL(objectUrl);return false;}
+  const previous=url;img.src=src;url=objectUrl;active=id;selector.value=id;
+  if(previous)URL.revokeObjectURL(previous);status.textContent='';assetPending=false;return true;
+ }catch{
+  if(objectUrl)URL.revokeObjectURL(objectUrl);
+  if(!disposed&&token===request){selector.value=active;status.textContent='Background could not be loaded';assetPending=false;telemetry.event('asset-fault','Background could not be loaded.');}
+  return false;
+ }
+}
+selector.onchange=()=>{const entry=environments.find(e=>e.id===selector.value);if(entry){upload.value='';configRequest++;void switchBackground(entry.background,entry.id).then(ok=>{if(ok)dirty();});}};
+upload.onchange=()=>{const file=upload.files?.[0];if(file){const next=URL.createObjectURL(file);configRequest++;void switchBackground(next,'custom',next).then(ok=>{if(ok)dirty();});}};
+get<HTMLButtonElement>('fullscreen').onclick=()=>{if(document.fullscreenElement)void document.exitFullscreen();else void stage.requestFullscreen().catch(e=>diag.textContent=String(e));};
+function onKey(event:KeyboardEvent){
+ if(event.repeat||event.ctrlKey||event.altKey||event.metaKey||(event.target instanceof HTMLElement&&event.target.closest('input,select,textarea,[contenteditable]')))return;
+ if(event.key.toLowerCase()==='d'){showDiagnostics=!showDiagnostics;refreshOverlay();}
+}
+function fullscreenChanged(){refreshOverlay();runtime.resetMetrics();telemetry.reset(performance.now());}
+function visibilityChanged(){
+ // Re-enter at the latest automatic target, not a backlog of missed targets.
+ telemetry.reset(performance.now());
+ if(!document.hidden&&!paused){runtime.resetMetrics();if(mode!=='manual'){controller.hold();target=undefined;}step(performance.now());}
+}
+document.addEventListener('keydown',onKey);
+document.addEventListener('fullscreenchange',fullscreenChanged);
+document.addEventListener('visibilitychange',visibilityChanged);
+function configurationSnapshot():PlayerConfiguration{
+ if(assetPending)throw new Error('Wait for the environment to finish loading');
+ if(active==='custom')throw new Error('Temporary uploaded backgrounds cannot be saved or exported; choose a registered environment');
+ // Save intended manual preset, not a transient frame. Automatic modes restart from their own schedule.
+ const state=mode==='manual'&&target?environmentPresets[target].state:controller.snapshot();
+ return validateConfiguration({schemaVersion:1,environment:active,profile:profile.value,mode,state,schedule},knownEnvironments);
+}
+async function applyConfiguration(config:PlayerConfiguration,message:string){
+ const token=++configRequest;
+ const entry=environments.find(e=>e.id===config.environment);
+ if(!entry){setText(configStatus,'Registered environment not available. Configuration not applied.');return;}
+ setText(configStatus,'Applying configuration...');
+ if(!await switchBackground(entry.background,entry.id)||disposed||token!==configRequest){
+  if(token===configRequest&&!disposed)setText(configStatus,'Environment unavailable. Configuration not applied.');
+  return;
+ }
+ upload.value='';
+ schedule={...config.schedule};showSchedule();
+ profile.value=config.profile;runtime.setProfile(profiles[config.profile]);telemetry.reset(performance.now());
+ const first=config.mode==='schedule'?localPreset():config.mode==='cycle'?cyclePreset(0):undefined;
+ mode=config.mode;modeSelect.value=mode;target=first;
+ if(first)presetSelect.value=first;
+ if(mode==='cycle')cycleStart=paused?pausedAt:performance.now();
+ apply(controller.setManual(first?environmentPresets[first].state:config.state),true);
+ report();setText(configStatus,message);
+}
+get<HTMLButtonElement>('apply-schedule').onclick=()=>{
+ try{
+  const draft=Object.fromEntries(scheduleFields.map(field=>[field,parseTime(get<HTMLInputElement>(field+'-time').value)]));
+  schedule=validateSchedule(draft);showSchedule();
+  if(mode==='schedule'){target=undefined;step(performance.now());}
+  dirty();
+ }catch(e){setText(scheduleStatus,'Schedule not applied: '+(e instanceof Error?e.message:String(e)));}
+};
+get<HTMLButtonElement>('save-config').onclick=()=>{
+ try{saveConfiguration(storage,configurationSnapshot(),knownEnvironments);setText(configStatus,'Configuration saved for this browser profile.');}
+ catch(e){setText(configStatus,'Save failed: '+(e instanceof Error?e.message:String(e)));}
+};
+get<HTMLButtonElement>('export-config').onclick=()=>{
+ try{
+  const config=configurationSnapshot();
+  const download=URL.createObjectURL(new Blob([JSON.stringify(config,null,2)+'\n'],{type:'application/json'}));
+  const anchor=document.createElement('a');anchor.href=download;anchor.download='aether-player-config.json';
+  document.body.appendChild(anchor);anchor.click();anchor.remove();
+  window.setTimeout(()=>URL.revokeObjectURL(download),1000);
+  setText(configStatus,'Configuration exported. Saved browser settings unchanged.');
+ }catch(e){setText(configStatus,'Export failed: '+(e instanceof Error?e.message:String(e)));}
+};
+const importInput=get<HTMLInputElement>('import-config');
+importInput.onchange=async()=>{
+ const file=importInput.files?.[0];if(!file)return;importInput.value='';
+ if(assetPending){setText(configStatus,'Wait for the current environment to finish loading before importing.');return;}
+ const token=++configRequest;
+ try{
+  if(file.size>MAX_CONFIG_BYTES)throw new Error('Configuration exceeds 64 KB');
+  const config=parseConfiguration(await file.text(),knownEnvironments);
+  if(token!==configRequest||disposed)return;
+  await applyConfiguration(config,'Imported configuration applied. Click Save to persist.');
+ }catch(e){if(token===configRequest&&!disposed)setText(configStatus,'Import rejected: '+(e instanceof Error?e.message:String(e)));}
+};
+get<HTMLButtonElement>('reset-config').onclick=()=>void applyConfiguration(defaultConfiguration(),'Defaults applied. Click Save to make them persistent.');
+apply(controller.snapshot(),true);showSchedule();report();runtime.start();
+setText(configStatus,loaded.status);
+if(loaded.saved)void applyConfiguration(loaded.config,loaded.status);
+const playerId=get<HTMLElement>('player-id'),healthState=get<HTMLElement>('health-state');
+const live=get<HTMLElement>('telemetry-live'),history=get<HTMLElement>('telemetry-history');
+const hostPanel=get<HTMLElement>('host-metrics'),hostToggle=get<HTMLButtonElement>('host-toggle');
+const telemetryStatus=get<HTMLElement>('telemetry-status');
+const hostAllowed=['127.0.0.1','localhost'].includes(window.location?.hostname);
+if(!hostAllowed){hostToggle.disabled=true;setText(hostPanel,'Host metrics are available only on a local loopback origin.');}
+setText(playerId,'Player '+telemetry.identity.id+(telemetry.identity.persistent?' (persistent)':' (session only; storage unavailable)'));
+let hostEnabled=false,hostAbort:AbortController|undefined,hostState='disabled',hostGeneration=0;
+let hostData:HostMetrics|null=null,hostReceivedAt=0;
+const formatMetric=(v:number|null,unit='')=>v===null?'Unavailable':v.toFixed(1)+unit;
+function hostText(h:HostMetrics){
+ return 'Host sample: '+h.timestamp+'\nSystem uptime: '+formatMetric(h.uptimeSeconds,' s')+
+  ' | Load (1m): '+formatMetric(h.load1m)+'\nAvailable RAM: '+formatMetric(h.availableMemoryMiB,' MiB')+
+  ' | Swap used: '+formatMetric(h.swapUsedMiB,' MiB')+'\nTemperature: '+formatMetric(h.temperatureC,' C')+
+  ' | Throttling flags: '+(h.throttled??'Unavailable')+'\nChromium processes: '+h.chromiumProcesses+
+  ' | RSS sum (includes shared pages): '+formatMetric(h.chromiumRssMiB,' MiB')+
+  '\nChromium PSS: '+formatMetric(h.chromiumPssMiB,' MiB')+' ('+h.chromiumPssReadable+'/'+h.chromiumProcesses+' readable)';
+}
+function hostStatus(next:string,detail:string){
+ if(hostState!==next){hostState=next;telemetry.event('host-'+next,detail);}
+}
+async function pollHost(){
+ if(!hostAllowed||!hostEnabled||hostAbort||disposed||document.hidden)return;
+ const generation=hostGeneration,abort=new AbortController();hostAbort=abort;
+ const timeout=window.setTimeout(()=>abort.abort(),4000);
+ try{
+  const response=await fetch('/__aether/health',{signal:abort.signal,cache:'no-store',credentials:'omit',redirect:'error'});
+  if(!response.ok||!response.headers.get('content-type')?.includes('application/json'))throw new Error('Host endpoint unavailable');
+  const h=parseHost(await response.json());
+  if(disposed||!hostEnabled||generation!==hostGeneration)return;
+  if(!hostData||hostData.timestamp!==h.timestamp){telemetry.host(h);hostData=h;hostReceivedAt=performance.now();}
+  if(performance.now()-hostReceivedAt<=35000){hostStatus('online','Local host metrics available.');setText(hostPanel,hostText(h));}
+ }catch{
+  if(!disposed&&hostEnabled&&generation===hostGeneration){
+   hostStatus('unavailable','Local host endpoint did not return a valid sample.');
+   setText(hostPanel,'Host metrics unavailable. Browser telemetry continues. Use the companion server, or disable host metrics.');
+  }
+ }finally{
+  window.clearTimeout(timeout);if(hostAbort===abort)hostAbort=undefined;
+ }
+}
+hostToggle.onclick=()=>{
+ if(!hostAllowed)return;
+ hostEnabled=!hostEnabled;hostGeneration++;
+ if(hostEnabled){hostToggle.textContent='Disable local host metrics';hostStatus('waiting','Local host metrics enabled.');setText(hostPanel,'Connecting to local host...');void pollHost();}
+ else{hostAbort?.abort();hostAbort=undefined;hostToggle.textContent='Enable local host metrics';hostStatus('disabled','Local host metrics disabled.');hostData=null;setText(hostPanel,'Host metrics disabled. Browser telemetry continues.');}
+};
+function telemetryTick(){
+ if(disposed)return;
+ const now=performance.now(),current=telemetry.tick(now,{environment:active,profile:profile.value,mode,paused,hidden:document.hidden,fullscreen:document.fullscreenElement===stage});
+ healthState.dataset.health=current.health;
+ setText(healthState,'Player health: '+current.health.toUpperCase());
+ const s=current.latest;
+ setText(live,'Session uptime: '+current.uptimeSeconds+' s | Heartbeat: '+new Date().toISOString()+
+  '\n'+(s?s.fps.toFixed(1)+' FPS | '+s.js.toFixed(2)+' ms JS/frame | P95 '+s.p95.toFixed(2)+' ms | '+s.width+' x '+s.height:'Renderer sample unavailable or intentionally suspended.')+
+  '\nLast renderer sample: '+(current.lastRenderAgeMs===null?'None':Math.round(current.lastRenderAgeMs/1000)+' s ago'));
+ setText(history,'History: '+current.historyCount+'/720 records | Events: '+current.eventCount+'/200. Export before closing to retain this session.');
+ if(hostEnabled&&hostState==='online'&&now-hostReceivedAt>35000){
+  hostStatus('stale','No recent host sample.');setText(hostPanel,'Host metrics stale. Waiting for a fresh sample.');
+ }
+}
+get<HTMLButtonElement>('export-telemetry').onclick=()=>{
+ try{
+  const download=URL.createObjectURL(new Blob([JSON.stringify(telemetry.export(),null,2)+'\n'],{type:'application/json'}));
+  const anchor=document.createElement('a');anchor.href=download;anchor.download='aether-telemetry-v16-'+new Date().toISOString().replace(/[:.]/g,'-')+'.json';
+  document.body.appendChild(anchor);anchor.click();anchor.remove();
+  window.setTimeout(()=>URL.revokeObjectURL(download),1000);setText(telemetryStatus,'Telemetry exported. Session history retained until the page closes.');
+ }catch{setText(telemetryStatus,'Telemetry export failed.');}
+};
+const telemetryTimer=window.setInterval(telemetryTick,1000);
+const hostTimer=window.setInterval(()=>void pollHost(),15000);
+telemetryTick();
+
+
+// No second rendering loop. State updates at up to 20 Hz, not each animation frame.
+const timer=window.setInterval(()=>step(performance.now()),50);
+window.addEventListener('pagehide',event=>{
+ if(event.persisted)return;
+ disposed=true;request++;window.clearInterval(timer);window.clearInterval(telemetryTimer);window.clearInterval(hostTimer);hostEnabled=false;hostAbort?.abort();
+ document.removeEventListener('keydown',onKey);
+ document.removeEventListener('fullscreenchange',fullscreenChanged);
+ document.removeEventListener('visibilitychange',visibilityChanged);
+ runtime.destroy();if(url)URL.revokeObjectURL(url);
+},{once:false});
+</script>
+<style>body{margin:0;background:#101820;color:#e6edf2;font:16px system-ui}main{max-width:1200px;margin:auto;padding:24px}h1{font-size:26px}.scene{position:relative;aspect-ratio:16/9;background:#000;overflow:hidden;transition:filter 1800ms ease-in-out}.scene img,.scene canvas{transition:filter 1800ms ease-in-out,opacity 1800ms ease-in-out;position:absolute;inset:0;width:100%;height:100%;object-fit:fill}#stage:fullscreen .scene{width:100%;height:100%;aspect-ratio:auto}#stage:fullscreen .scene img,#stage:fullscreen .scene canvas{width:max(100vw,177.7778vh);height:max(100vh,56.25vw);inset:auto;left:50%;top:50%;margin:0;transform:translate(-50%,-50%);object-fit:fill}section{display:flex;flex-wrap:wrap;gap:20px;align-items:center;padding:20px 0}label{display:flex;flex-direction:column;gap:8px}button,select,input{font:inherit}button,select{padding:8px}#diagnostics{font-family:monospace;width:100%}#stage{position:relative}#stage:fullscreen{width:100%;height:100%;background:#000}#fullscreen-diag{position:absolute;top:12px;left:12px;z-index:10;margin:0;padding:12px;background:#101719;color:#e6edf2;font:14px/1.5 monospace;white-space:pre-wrap;pointer-events:none}#fullscreen-diag[hidden]{display:none}#diagnostics{white-space:pre-line}#controller-status{width:100%;font-family:monospace;white-space:pre-wrap}section{border-bottom:1px solid #34434e}h2{font-size:20px}button:disabled{opacity:.6} .hint{color:#b8c7ce;line-height:1.5}#telemetry-panel{width:100%}#telemetry-live,#host-metrics{white-space:pre-wrap;overflow-wrap:anywhere;font:14px/1.5 monospace;padding:12px;background:#18252e}#player-id{overflow-wrap:anywhere}#health-state{font-weight:600}#health-state[data-health="healthy"]{color:#a7e2b0}#health-state[data-health="degraded"],#health-state[data-health="stalled"],#health-state[data-health="fault"]{color:#ffb69d}</style></body></html>
