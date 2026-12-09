@@ -1,0 +1,250 @@
+---
+import { ullswater } from '../../../lib/environment/EnvironmentManifest';
+---
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"/><meta name="viewport" content="width=device-width, initial-scale=1"/><title>Aether Enterprise Player V1.11</title></head>
+<body>
+<main id="stage" aria-label="Aether environmental canvas"><div id="scene"><img id="background" src={ullswater.background} alt="" /><canvas id="effects" aria-hidden="true"></canvas></div><pre id="diagnostics" hidden aria-live="off"></pre></main>
+<script>
+import {EnvironmentalRuntimeV132} from '../../../lib/environment/EnvironmentalRuntimeV132';
+import {LightingEffectV133} from '../../../lib/environment/LightingEffectV133';
+import type {EnvironmentalState} from '../../../lib/environment/EnvironmentalState';
+import {EnvironmentalStateControllerV14,environmentPresets,cyclePreset,type PresetId} from '../../../lib/environment/EnvironmentalStateControllerV14';
+import {RainfallEffect} from '../../../lib/environment/RainfallEffect';
+import {MistAdapter} from '../../../lib/environment/MistAdapter';
+import {profiles} from '../../../lib/environment/HardwareProfiles';
+import {environments} from '../../../lib/environment/EnvironmentRegistry';
+import {defaultConfiguration,loadConfiguration,parseConfiguration,scheduledPreset,type PlayerConfiguration} from '../../../lib/environment/PlayerConfigurationV15';
+import {PlayerTelemetryV16,parseHost,type HostMetrics} from '../../../lib/environment/PlayerTelemetryV16';
+
+const img=document.querySelector<HTMLImageElement>('#background')!;
+const canvas=document.querySelector<HTMLCanvasElement>('#effects')!;
+const scene=document.querySelector<HTMLElement>('#scene')!;
+const diag=document.querySelector<HTMLElement>('#diagnostics')!;
+const known=environments.map(e=>e.id);
+const storage=()=>window.localStorage;
+const local=location.protocol==='http:'&&(location.hostname==='127.0.0.1'||location.hostname==='localhost');
+const telemetry=new PlayerTelemetryV16(storage,performance.now());
+const defaultPlayer=():PlayerConfiguration=>({...defaultConfiguration(),mode:'schedule'});
+type Revision={deviceId:string;revision:number;digest:string;config:PlayerConfiguration};
+const revisionKey='aether.live-v111';
+let accepted:Revision|undefined, rejected:Revision|undefined, pendingLive:{item:Revision;oldConfig:PlayerConfiguration;oldActive:string;oldSrc:string;oldState:EnvironmentalState;oldTarget:PresetId|undefined;oldCycle:number;deadline:number;readyAt:number;good:number}|undefined;
+let liveBusy=false,liveStatus='Waiting for a verified revision',liveRequest:AbortController|undefined;
+let config=defaultPlayer(),configSource='safe default',active='ullswater';
+let runtime:EnvironmentalRuntimeV132|undefined,controller:EnvironmentalStateControllerV14|undefined;
+let target:PresetId|undefined,applied:EnvironmentalState|undefined,cycleStart=0,disposed=false,fault=false,booted=false;
+let lastReport='Starting',health='starting',disk=local?'Waiting for local server':'Local logging requires the loopback server',host:HostMetrics|null=null;
+let lastHistory='',lastEvent='',lastPost=performance.now(),busy=false;
+let pending:ReturnType<typeof payload>|undefined,request:AbortController|undefined;
+const lighting=new LightingEffectV133(scene,img,canvas);
+
+function parseRevision(raw:unknown):Revision {
+ if(!raw||typeof raw!=='object')throw Error('Invalid revision');
+ const r=raw as Revision;
+ if(typeof r.deviceId!=='string'||!/^[a-zA-Z0-9_-]{1,64}$/.test(r.deviceId)||
+    !Number.isInteger(r.revision)||r.revision<0||r.revision>2147483647||
+    typeof r.digest!=='string'||!/^[a-f0-9]{64}$/.test(r.digest))throw Error('Invalid revision metadata');
+ return {...r,config:parseConfiguration(JSON.stringify(r.config),known)};
+}
+function restoreSaved(){
+ try{
+  const data=JSON.parse(storage().getItem(revisionKey)||'null');
+  if(data?.accepted)accepted=parseRevision(data.accepted);
+  if(data?.rejected)rejected=parseRevision(data.rejected);
+ }catch{accepted=undefined;rejected=undefined;}
+}
+function saveLive(){
+ try{storage().setItem(revisionKey,JSON.stringify({accepted,rejected}));}
+ catch{telemetry.event('config-storage-fault','Unable to persist live revision history');}
+}
+async function preload(src:string){
+ const test=new Image();test.src=src;
+ let timeout:ReturnType<typeof setTimeout>|undefined;
+ try{await Promise.race([test.decode(),new Promise<never>((_,reject)=>{timeout=setTimeout(()=>reject(Error('Asset timeout')),5000);})]);}
+ finally{if(timeout!==undefined)clearTimeout(timeout);}
+}
+function createRuntime(state:EnvironmentalState){
+ runtime=new EnvironmentalRuntimeV132(canvas,[new MistAdapter(),new RainfallEffect()],profiles[config.profile],state,(report,sample)=>{
+  lastReport=report;
+  if(!sample){if(pendingLive)rollbackLive('Renderer stopped');else fail('Renderer stopped');return;}
+  const now=performance.now();
+  if(!document.hidden){
+   telemetry.render(sample,now);
+   if(pendingLive && now>=pendingLive.readyAt && !controller?.transitioning){
+    pendingLive.good=sample.fps>=50?pendingLive.good+1:0;
+    if(pendingLive.good>=3){
+     accepted=pendingLive.item;pendingLive=undefined;saveLive();
+     liveStatus='Renderer confirmed revision '+accepted.revision;
+     telemetry.event('config-rendered',accepted.deviceId+' revision '+accepted.revision+' '+accepted.digest);
+    }
+   }
+  }
+ });
+ applied=undefined;apply(state,true);telemetry.reset(performance.now());runtime.start();
+}
+function rollbackLive(reason:string){
+ const change=pendingLive;if(!change)return;
+ pendingLive=undefined;rejected=change.item;saveLive();
+ config=change.oldConfig;configSource='previous confirmed configuration';active=change.oldActive;img.src=change.oldSrc;target=change.oldTarget;cycleStart=change.oldCycle;
+ liveStatus='Rejected revision '+change.item.revision+'; previous configuration restored';
+ telemetry.event('config-rollback','Revision '+change.item.revision+': '+reason);
+ try{
+  runtime?.destroy();controller=new EnvironmentalStateControllerV14(change.oldState);
+  createRuntime(change.oldState);
+  target=desired(performance.now());apply(controller.setTarget(target?environmentPresets[target].state:config.state,performance.now()));
+ }catch{fail('Rollback renderer failed');}
+}
+async function pollLive(){
+ if(!local||!booted||disposed||fault||document.hidden||liveBusy||pendingLive)return;
+ liveBusy=true;
+ const abort=new AbortController();liveRequest=abort;
+ const timer=setTimeout(()=>abort.abort(),5000);
+ let candidate:Revision|undefined;
+ try{
+  const response=await fetch('/__aether/live-config',{cache:'no-store',signal:abort.signal});
+  if(!response.ok)throw Error('Staged configuration unavailable');
+  const raw=await response.text();if(raw.length>65536)throw Error('Response too large');
+  candidate=parseRevision(JSON.parse(raw));
+  const r=candidate;
+  for(const previous of [accepted,rejected]){
+   if(!previous)continue;
+   if(previous.deviceId!==r.deviceId)throw Error('Device identity changed');
+   if(previous.revision>r.revision)throw Error('Older revision');
+   if(previous.revision===r.revision){
+    if(previous.digest!==r.digest)throw Error('Revision content changed');
+    return;
+   }
+  }
+  const selected=environments.find(e=>e.id===r.config.environment);
+  if(!selected)throw Error('Unknown background');
+  if(active!==selected.id)await preload(selected.background);
+  if(disposed||document.hidden||fault)return;
+  const now=performance.now();
+  pendingLive={item:r,oldConfig:config,oldActive:active,oldSrc:img.src,oldState:controller!.snapshot(),oldTarget:target,oldCycle:cycleStart,deadline:now+30000,readyAt:now+10000,good:0};
+  const profileChanged=config.profile!==r.config.profile;
+  config=r.config;configSource='live staged configuration';active=selected.id;if(img.src!==selected.background&&pendingLive.oldActive!==active)img.src=selected.background;
+  cycleStart=now;target=desired(now);
+  if(profileChanged)runtime!.setProfile(profiles[config.profile]);
+  apply(controller!.setTarget(target?environmentPresets[target].state:config.state,now));
+  liveStatus='Verifying revision '+r.revision;
+  telemetry.event('config-applying','Revision '+r.revision);
+ }catch{
+  if(pendingLive)rollbackLive('Application failed');
+  else if(candidate && (!accepted||candidate.deviceId===accepted.deviceId&&candidate.revision>accepted.revision) && (!rejected||candidate.deviceId===rejected.deviceId&&candidate.revision>rejected.revision)){
+   rejected=candidate;saveLive();liveStatus='Rejected revision '+candidate.revision+' before application';telemetry.event('config-rejected',liveStatus);
+  }else liveStatus='Configuration unavailable or invalid; retaining active scene';
+ }finally{clearTimeout(timer);liveRequest=undefined;liveBusy=false;}
+}
+function desired(now:number):PresetId|undefined {
+ if(config.mode==='cycle')return cyclePreset(now-cycleStart);
+ if(config.mode==='schedule'){const d=new Date();return scheduledPreset(config.schedule,d.getHours()*60+d.getMinutes());}
+ return undefined;
+}
+function apply(state:EnvironmentalState,immediate=false){
+ if(immediate||!applied||state.lighting!==applied.lighting)lighting.setPreset(state.lighting,'optimised',immediate);
+ if(!applied||state.mist!==applied.mist||state.rain!==applied.rain||state.wind!==applied.wind||state.lighting!==applied.lighting)runtime?.setState(state);
+ applied=state;
+}
+function step(now:number){
+ if(disposed||fault||document.hidden||!controller)return;
+ if(pendingLive&&now>=pendingLive.deadline){rollbackLive('Renderer verification timed out');return;}
+ if(pendingLive){if(controller.transitioning)apply(controller.tick(now));return;}
+ const next=desired(now);
+ if(next&&next!==target){target=next;apply(controller.setTarget(environmentPresets[next].state,now));telemetry.event('ambience',next);}
+ if(controller.transitioning)apply(controller.tick(now));
+}
+function fail(detail:string){
+ if(fault)return;fault=true;booted=true;telemetry.rendererFault(performance.now());telemetry.event('presentation-fault',detail);
+ runtime?.stop();canvas.style.display='none';lastReport='Static background fallback: '+detail;
+}
+async function start(){
+ restoreSaved();
+ if(accepted){config=accepted.config;configSource='last confirmed browser revision';}
+ if(disposed)return;
+ const selected=environments.find(e=>e.id===config.environment);
+ if(selected){
+  try{
+   const test=new Image();test.src=selected.background;
+   let timeout:ReturnType<typeof setTimeout>|undefined;
+   try{await Promise.race([test.decode(),new Promise<never>((_,reject)=>{timeout=setTimeout(()=>reject(Error('Asset timeout')),5000);})]);}
+   finally{if(timeout!==undefined)clearTimeout(timeout);}
+   if(disposed)return;img.src=selected.background;active=selected.id;
+  }catch{telemetry.event('asset-fault','Configured background unavailable; using Ullswater fallback.');
+   config=defaultPlayer();accepted=undefined;saveLive();}
+ }
+ if(disposed)return;
+ const now=performance.now();cycleStart=now;target=desired(now);
+ const state=target?environmentPresets[target].state:config.state;
+ controller=new EnvironmentalStateControllerV14(state);
+ try{
+  createRuntime(state);
+ }catch{fail('Renderer initialisation failed');}
+ booted=true;telemetry.event('configuration',configSource+' | '+active+' | '+config.mode);
+ void pollLive();
+}
+function after<T>(items:T[],key:string,identify:(v:T)=>string,limit:number){
+ const index=key?items.findIndex(v=>identify(v)===key):-1;
+ return items.slice(index+1,index+1+limit);
+}
+const eventKey=(e:{timestamp:string;kind:string;detail:string})=>JSON.stringify(e);
+function payload(){
+ const snap=telemetry.export();
+ const history=after(snap.history,lastHistory,r=>r.timestamp,60);
+ const events=after(snap.events,lastEvent,eventKey,40);
+ return {schemaVersion:1,engineVersion:'1.11',playerId:snap.playerId,identityPersistent:snap.identityPersistent,
+  sessionId:snap.sessionId,sentAt:new Date().toISOString(),presentation:'viewport',
+  viewport:{width:innerWidth,height:innerHeight},history,events};
+}
+async function persist(now:number){
+ if(disposed||!local||busy||now-lastPost<15000)return;
+ lastPost=now;busy=true;pending??=payload();
+ const packet=pending;
+ const abort=new AbortController();request=abort;
+ const timer=setTimeout(()=>abort.abort(),7000);
+ try{
+  const response=await fetch('/__aether/telemetry',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(packet),cache:'no-store',signal:abort.signal});
+  if(!response.ok)throw Error('Log server rejected batch');
+  const result=await response.json();
+  if(result.accepted!==true)throw Error('No acknowledgement');
+  if(packet.history.length)lastHistory=packet.history[packet.history.length-1].timestamp;
+  if(packet.events.length)lastEvent=eventKey(packet.events[packet.events.length-1]);
+  pending=undefined;disk='Local telemetry saved';
+  try{host=parseHost(result.host);}catch{host=null;}
+ }catch{disk='Local storage unavailable; retrying';}
+ finally{clearTimeout(timer);request=undefined;busy=false;}
+}
+function statusTick(){
+ if(!booted)return;
+ const now=performance.now();
+ const current=telemetry.tick(now,{environment:active,profile:config.profile,mode:config.mode,paused:false,hidden:document.hidden,fullscreen:document.fullscreenElement!==null});
+ health=current.health;
+ if(!diag.hidden){
+  diag.textContent='AETHER V1.11 | '+health.toUpperCase()+' | '+config.mode+' | '+active+'\n'+lastReport+
+   '\n'+configSource+' | '+(target||'manual')+'\n'+disk+' | '+current.historyCount+' session records'+
+   '\n'+(host?'Host '+host.timestamp+' | '+(host.temperatureC??'n/a')+' C | '+(host.availableMemoryMiB??'n/a')+' MiB RAM | throttle '+(host.throttled??'n/a'):'Host metrics unavailable')+
+   '\n'+liveStatus+' | last confirmed '+(accepted?.revision??'none')+'\nD: hide diagnostics';
+ }
+ void persist(now);
+}
+function key(e:KeyboardEvent){if(!e.repeat&&!e.ctrlKey&&!e.altKey&&!e.metaKey&&e.key.toLowerCase()==='d'){diag.hidden=!diag.hidden;}}
+function visible(){const now=performance.now();telemetry.reset(now);if(!document.hidden){runtime?.resetMetrics();if(pendingLive){pendingLive.readyAt=now+10000;pendingLive.deadline=now+30000;pendingLive.good=0;}else{controller?.hold();target=undefined;}step(now);}}
+function resized(){telemetry.reset(performance.now());}
+document.addEventListener('keydown',key);document.addEventListener('visibilitychange',visible);window.addEventListener('resize',resized);
+const stateTimer=setInterval(()=>{try{step(performance.now());}catch{if(pendingLive)rollbackLive('Transition failed');else fail('State transition failed');}},100);
+const statusTimer=setInterval(statusTick,1000);
+const liveTimer=setInterval(()=>void pollLive(),5000);
+window.addEventListener('pagehide',e=>{
+ if(e.persisted)return;
+ disposed=true;request?.abort();liveRequest?.abort();clearInterval(liveTimer);clearInterval(stateTimer);clearInterval(statusTimer);runtime?.destroy();
+ document.removeEventListener('keydown',key);document.removeEventListener('visibilitychange',visible);window.removeEventListener('resize',resized);
+});
+void start().catch(()=>fail('Player startup failed'));
+</script>
+<style>
+html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#000;cursor:none}
+#stage,#scene{position:absolute;inset:0;overflow:hidden}
+#scene img,#scene canvas{position:absolute;width:max(100vw,177.7778vh);height:max(100vh,56.25vw);left:50%;top:50%;transform:translate(-50%,-50%);object-fit:fill;transition:filter 1800ms ease-in-out,opacity 1800ms ease-in-out}
+#diagnostics{position:absolute;top:12px;left:12px;margin:0;padding:12px;max-width:calc(100% - 48px);background:#101719;color:#e6edf2;font:14px/1.5 monospace;white-space:pre-wrap;overflow-wrap:anywhere;pointer-events:none}
+#diagnostics[hidden]{display:none}
+</style>
+</body></html>
