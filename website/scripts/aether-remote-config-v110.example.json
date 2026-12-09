@@ -1,0 +1,8 @@
+{
+  "schemaVersion": 1,
+  "environment": "hilbre-island",
+  "profile": "pi4",
+  "mode": "manual",
+  "state": {"mist": 0.6, "rain": 0.35, "wind": 0.2, "lighting": "dusk"},
+  "schedule": {"morning": 360, "afternoon": 720, "evening": 1080, "night": 1320}
+}
