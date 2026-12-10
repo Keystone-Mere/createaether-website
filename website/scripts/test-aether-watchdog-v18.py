@@ -90,6 +90,45 @@ class PolicyTests(unittest.TestCase):
         for reason in ("telemetry-missing", "telemetry-invalid", "suppressed", "degraded", "identity-mismatch", "clock-invalid", "telemetry-unreadable"):
             self.assertEqual(self.p.check(120, TARGET, True, w.Observation(reason, SESSION)), reason)
 
+class KioskIdentityTests(unittest.TestCase):
+    profile = "/home/aether/.config/aether-fullscreen-test"
+    url = b"http://127.0.0.1:8093/display/enterprise-v17/"
+    flags = (b"/usr/lib/chromium/chromium --force-renderer-accessibility "
+             b"--enable-remote-extensions --show-component-extension-options "
+             b"--enable-gpu-rasterization --no-default-browser-check --disable-pings "
+             b"--media-router=0 --disable-dev-shm-usage --enable-remote-extensions "
+             b"--load-extension --use-angle=gles --ozone-platform=wayland "
+             b"--password-store=basic --kiosk "
+             b"--user-data-dir=/home/aether/.config/aether-fullscreen-test "
+             b"--no-first-run --disable-session-crashed-bubble --disable-infobars "
+             + url)
+    def test_exact_flattened_title(self):
+        self.assertTrue(w.kiosk_args_match(self.flags+b"\0", self.profile))
+
+    def test_normal_argv(self):
+        self.assertTrue(w.kiosk_args_match(
+            b"\0".join(self.flags.split(b" "))+b"\0", self.profile))
+
+    def test_flattened_near_matches_fail_closed(self):
+        for bad in (self.flags.replace(b"--kiosk", b"--not-kiosk"),
+                    self.flags.replace(self.url, self.url+b"other"),
+                    self.flags.replace(b"fullscreen-test", b"other-profile"),
+                    self.flags+b" --type=renderer",
+                    self.flags+b" --kiosk",
+                    self.flags.replace(b"--no-first-run", b"--unknown"),
+                    self.flags.replace(b" --kiosk", b"  --kiosk"),
+                    self.flags.replace(b"--kiosk", b'"--kiosk"')):
+            with self.subTest(bad=bad):
+                self.assertFalse(w.kiosk_args_match(bad+b"\0", self.profile))
+
+    def test_normal_argv_conflicts(self):
+        args = b"\0".join(self.flags.split(b" "))+b"\0"
+        for extra in (b"--type=renderer", b"--type", b"--user-data-dir=/tmp/other",
+                      b"--kiosk", self.url):
+            with self.subTest(extra=extra):
+                self.assertFalse(w.kiosk_args_match(args+extra+b"\0", self.profile))
+
+
 class PersistenceTests(unittest.TestCase):
     def test_rotation_and_incomplete_line(self):
         with tempfile.TemporaryDirectory() as t:

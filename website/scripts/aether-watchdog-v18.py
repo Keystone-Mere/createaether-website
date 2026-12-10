@@ -232,6 +232,46 @@ def server_ok():
     except (OSError, ValueError, TypeError, AttributeError):
         return False
 
+# Chromium on the qualified Pi rewrites argv into a flat process title.
+# Only accept the exact observed title, not arbitrary whitespace-split argv.
+# If the browser launch flags change, fail closed and requalify the title.
+def kiosk_args_match(raw, profile):
+    args = raw.split(b"\0")
+    expected_url = (BASE + ROUTE).encode()
+    expected_profile = ("--user-data-dir=" + str(profile)).encode()
+    if len(args) == 2 and args[1] == b"":
+        if any(c <= 32 or c >= 127 for c in expected_profile):
+            return False
+        qualified = b" ".join((
+            b"/usr/lib/chromium/chromium",
+            b"--force-renderer-accessibility",
+            b"--enable-remote-extensions",
+            b"--show-component-extension-options",
+            b"--enable-gpu-rasterization",
+            b"--no-default-browser-check",
+            b"--disable-pings",
+            b"--media-router=0",
+            b"--disable-dev-shm-usage",
+            b"--enable-remote-extensions",
+            b"--load-extension",
+            b"--use-angle=gles",
+            b"--ozone-platform=wayland",
+            b"--password-store=basic",
+            b"--kiosk",
+            expected_profile,
+            b"--no-first-run",
+            b"--disable-session-crashed-bubble",
+            b"--disable-infobars",
+            expected_url,
+        ))
+        return args[0] == qualified
+    return (args.count(b"--kiosk") == 1
+            and args.count(expected_url) == 1
+            and args.count(expected_profile) == 1
+            and sum(a.startswith(b"--user-data-dir=") for a in args) == 1
+            and not any(a == b"--type" or a.startswith(b"--type=") for a in args))
+
+
 def process_identity(p, profile):
     try:
         if p.stat().st_uid != os.getuid():
@@ -239,10 +279,7 @@ def process_identity(p, profile):
         exe = os.readlink(p / "exe")
         if exe != "/usr/lib/chromium/chromium":
             return None
-        args = (p / "cmdline").read_bytes().split(b"\0")
-        if (b"--kiosk" not in args or (BASE + ROUTE).encode() not in args
-                or ("--user-data-dir=" + str(profile)).encode() not in args
-                or any(a.startswith(b"--type=") for a in args)):
+        if not kiosk_args_match((p / "cmdline").read_bytes(), profile):
             return None
         # /proc stat field 22; comm can contain spaces and parentheses.
         token = (p / "stat").read_text().rsplit(")", 1)[1].split()[19]
