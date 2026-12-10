@@ -1,0 +1,174 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Aether Fleet Management</title>
+<style>
+:root{color-scheme:dark;--bg:#0c1216;--panel:#141e25;--line:#293944;--muted:#9aadb8;--text:#e8f1f2;--accent:#8adbd0;--green:#a5e5b8;--amber:#f3cb86}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:14px/1.5 system-ui,sans-serif}main{max-width:1280px;margin:auto;padding:32px 24px}header{display:flex;justify-content:space-between;align-items:center;gap:20px;flex-wrap:wrap;margin-bottom:24px}h1{margin:5px 0;font-size:30px;letter-spacing:-1px}h2{font-size:18px;margin:0 0 13px}p{margin:8px 0;color:var(--muted)}.eyebrow{text-transform:uppercase;font-size:11px;letter-spacing:3px;color:var(--accent)}.tag{border:1px solid var(--line);border-radius:20px;padding:7px 12px;color:var(--muted)}.panel{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:20px;margin-bottom:18px}.row{display:flex;gap:12px;align-items:end;flex-wrap:wrap}.row>*{min-width:0}label{display:block;color:var(--muted);font-size:12px}input,select,button{font:inherit;border:1px solid #40525c;border-radius:7px;padding:9px 11px;background:#10191e;color:var(--text)}input,select{width:100%;margin-top:4px}button{cursor:pointer;background:#23433f;color:#e2fff8}button.secondary{background:#192831}button:disabled{opacity:.45;cursor:not-allowed}button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid var(--accent);outline-offset:2px}.summary{display:grid;grid-template-columns:repeat(auto-fit,minmax(145px,1fr));gap:12px;margin:18px 0}.stat{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:15px}.stat strong{display:block;font-size:28px;color:var(--accent)}.stat span{color:var(--muted)}.tablewrap{overflow:auto}table{border-collapse:collapse;width:100%;min-width:870px}td,th{text-align:left;padding:12px 9px;border-bottom:1px solid var(--line);white-space:nowrap}th{font-size:11px;text-transform:uppercase;color:var(--muted);letter-spacing:.7px}td small{display:block;color:var(--muted)}.ok{color:var(--green)}.warn{color:var(--amber)}.editor{display:grid;grid-template-columns:repeat(auto-fit,minmax(145px,1fr));gap:14px}.wide{grid-column:1/-1}.status{min-height:24px;color:var(--accent)}.danger{color:var(--amber)}footer{color:var(--muted);font-size:12px}.notice{border-left:3px solid var(--accent);padding-left:12px}#auth{flex:1;max-width:440px}#editor[hidden]{display:none}
+.filters{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin:16px 0}.connection{font-weight:600}.actions{display:flex;gap:8px}#metadataEditor[hidden]{display:none}#refreshState{font-size:12px;color:var(--muted)}</style>
+</head>
+<body><main>
+<header><div><div class="eyebrow">Aether / Environmental Canvas</div><h1>Fleet management</h1><p>Control and observe your local signage installations.</p></div><span class="tag">V1.14 &middot; Local lab</span></header>
+<section class="panel"><h2>Fleet access</h2><div class="row"><label id="auth">Access token<input id="token" type="password" autocomplete="off" spellcheck="false" placeholder="Private access token"></label><button id="connect">Connect</button><button id="disconnect" class="secondary" disabled>Disconnect</button><button id="refresh" class="secondary" disabled>Refresh</button></div><p id="refreshState" role="status">Auto-refresh every 10 seconds. Not connected.</p><p id="message" class="status" role="status">Enter your local access token. It stays in this page's memory only.</p></section>
+<section class="summary" aria-label="Fleet summary"><div class="stat"><span>Enrolled devices</span><strong id="total">--</strong></div><div class="stat"><span>Online</span><strong id="online">--</strong></div><div class="stat"><span>Healthy renderers</span><strong id="healthy">--</strong></div><div class="stat"><span>Matching confirmation events</span><strong id="confirmed">--</strong></div></section>
+<section class="panel"><h2>Device fleet</h2><p>Connection and renderer state are independent. Historical confirmation is not proof of current display output.</p><div class="filters"><label>Customer<select id="customerFilter"><option value="">All customers</option></select></label><label>Site<select id="siteFilter"><option value="">All sites</option></select></label><label>Health<select id="healthFilter"><option value="">All states</option><option value="healthy">Healthy</option><option value="attention">Needs attention</option><option value="offline">Offline</option><option value="never-seen">Never seen</option></select></label><label>Search displays<input id="search" placeholder="Name or device ID"></label></div><p id="filterCount"></p><div class="tablewrap"><table><thead><tr><th>Display / device / last seen</th><th>Tenant / customer / site</th><th>Connection / renderer</th><th>Environment / mode</th><th>FPS / P95</th><th>RAM / temperature</th><th>Desired / staged / confirmed</th><th>Action</th></tr></thead><tbody id="devices"><tr><td colspan="8">Connect to load devices.</td></tr></tbody></table></div></section>
+<section class="panel" id="editor" hidden><h2>Configuration editor</h2><p id="selected"></p><p class="notice">Publishing changes the desired revision. The device agent stages it; the running player independently verifies it. The editor is not overwritten by polling.</p>
+<div class="editor">
+<label>Environment<select id="environment"><option value="ullswater">Ullswater</option><option value="hilbre-island">Hilbre Island</option><option value="thors-stone">Thor's Stone</option></select></label>
+<label>Profile<select id="profile"><option value="pi4">Raspberry Pi 4</option><option value="economy">Economy</option><option value="standard">Standard</option></select></label>
+<label>Mode<select id="mode"><option value="manual">Manual</option><option value="schedule">Schedule</option><option value="cycle">Cycle</option></select></label>
+<label>Lighting<select id="lighting"><option value="neutral">Neutral</option><option value="bright">Bright</option><option value="overcast">Overcast</option><option value="dusk">Dusk</option><option value="night">Night</option></select></label>
+<label>Mist (0 to 1)<input id="mist" type="number" min="0" max="1" step=".01"></label>
+<label>Rain (0 to 1)<input id="rain" type="number" min="0" max="1" step=".01"></label>
+<label>Wind (-1 to 1)<input id="wind" type="number" min="-1" max="1" step=".01"></label>
+<div class="wide"><p>Daily schedule (local device time)</p></div>
+<label>Morning<input id="morning" type="time"></label><label>Afternoon<input id="afternoon" type="time"></label><label>Evening<input id="evening" type="time"></label><label>Night<input id="night" type="time"></label>
+<div class="wide row"><button id="publish">Publish configuration</button><button class="secondary" id="rollback">Restore previous revision</button><button class="secondary" id="close">Close editor</button></div></div>
+<p class="status" role="status" id="editMessage"></p></section>
+<section class="panel" id="metadataEditor" hidden><h2>Installation labels</h2><p id="metadataSelected"></p><p>Labels are presentation metadata. Tenant ownership is managed separately by the platform CLI. Customer and site names are exact, case-sensitive group labels.</p><div class="editor"><label>Customer<input id="customerLabel" maxlength="80" placeholder="e.g. Pilot hotel"></label><label>Site<input id="siteLabel" maxlength="80" placeholder="e.g. Liverpool"></label><label>Display name<input id="displayNameLabel" maxlength="80" placeholder="e.g. Reception"></label><div class="wide row"><button id="saveMetadata">Save assignment</button><button id="closeMetadata" class="secondary">Close editor</button></div></div><p id="metadataMessage" class="status" role="status"></p></section><footer>Local development only. Loopback-only access control prototype. No public hosting, remote shell or display-output attestation. Device enrollment uses the local CLI. Never share token files.</footer>
+</main>
+<script>
+'use strict';
+const $=id=>document.getElementById(id);
+let role=null, tenantId=null;
+let token='', devices=[], editing=null, loading=false, writing=false, generation=0, assigning=null, available=false, queued=false, lastSuccess=null;
+const val=x=>x===null||x===undefined?'--':String(x);
+const stamp=x=>x?new Date(x).toLocaleString():'Never';
+function message(text){$('message').textContent=text;}
+async function api(path,data){
+ const response=await fetch(path,{method:data===undefined?'GET':'POST',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},body:data===undefined?undefined:JSON.stringify(data),cache:'no-store',signal:AbortSignal.timeout(6000)});
+ if(!response.ok){const e=new Error('HTTP '+response.status);e.status=response.status;throw e;}
+ return response.json();
+}
+function cell(row,text,sub,cls){
+ const td=document.createElement('td');td.textContent=text;if(cls)td.className=cls;
+ if(sub!==undefined){const small=document.createElement('small');small.textContent=sub;td.append(small);}row.append(td);return td;
+}
+function optionsFor(id, entries, allLabel){
+ const el=$(id),old=el.value;el.replaceChildren();
+ const add=(value,label)=>{const o=document.createElement('option');o.value=value;o.textContent=label;el.append(o);};
+ add('',allLabel);for(const [key,label] of entries)add(key,label);
+ el.value=[...el.options].some(o=>o.value===old)?old:'';
+}
+const groupKey=x=>JSON.stringify(x);
+function updateFilters(){
+ const customers=[...new Set(devices.map(d=>d.metadata.customer))].sort();
+ optionsFor('customerFilter', customers.map(x=>[groupKey(x),x||'Unassigned']), 'All customers');
+ const customer=$('customerFilter').value;
+ const pairs=new Map();
+ for(const d of devices){const a=d.metadata;if(customer&&groupKey(a.customer)!==customer)continue;
+ const key=groupKey([a.customer,a.site]);pairs.set(key,(a.customer||'Unassigned')+' / '+(a.site||'Unassigned'));}
+ optionsFor('siteFilter',[...pairs].sort((a,b)=>a[1].localeCompare(b[1])),'All sites');
+}
+function filtered(){
+ const customer=$('customerFilter').value,site=$('siteFilter').value,health=$('healthFilter').value,q=$('search').value.trim().toLowerCase();
+ return devices.filter(d=>{const a=d.metadata;return (!customer||groupKey(a.customer)===customer)&&(!site||groupKey([a.customer,a.site])===site)&&
+ (!health||(health==='healthy'?d.rendererState==='healthy':health==='attention'?d.connection==='online'&&d.rendererState!=='healthy':d.connection===health))&&
+ (!q||[d.deviceId,a.displayName,a.customer,a.site].some(x=>x.toLowerCase().includes(q)));});
+}
+function render(){
+ $('total').textContent=devices.length;$('online').textContent=devices.filter(d=>d.connection==='online').length;
+ $('healthy').textContent=devices.filter(d=>d.rendererState==='healthy').length;
+ $('confirmed').textContent=devices.filter(d=>d.confirmationState==='confirmed-event').length;
+ const body=$('devices');body.replaceChildren();
+ if(!available){optionsFor('customerFilter',[],'All customers');optionsFor('siteFilter',[],'All sites');for(const id of ['total','online','healthy','confirmed'])$(id).textContent='--';$('filterCount').textContent='Fleet data unavailable.';const td=cell(body.insertRow(),'Connect or wait for a successful refresh.');td.colSpan=8;return;}
+ updateFilters();const visible=filtered();$('filterCount').textContent='Showing '+visible.length+' of '+devices.length+' devices. Summary counts cover your authorized devices.';
+ if(!visible.length){const td=cell(body.insertRow(),'No matching devices.');td.colSpan=8;return;}
+ for(const d of visible){
+  const row=body.insertRow(),h=d.telemetry;
+  cell(row,d.metadata.displayName||d.deviceId,d.deviceId+' | '+stamp(d.lastSeen));
+  cell(row,d.tenantId||'Platform only',(d.metadata.customer||'Unassigned')+' / '+(d.metadata.site||'Unassigned'));
+  cell(row,d.connection,d.rendererState,d.rendererState==='healthy'?'ok':'warn');
+  cell(row,val(h?.environment),val(h?.mode));
+  cell(row,val(h?.fps),val(h?.p95Ms)+' ms P95');
+  cell(row,val(h?.availableMemoryMiB)+' MiB',val(h?.temperatureC)+' C / throttle '+val(h?.throttled));
+  cell(row,[d.desiredRevision,d.stagedRevision,d.confirmedRevision].map(val).join(' / '),d.confirmationState+' | '+stamp(d.confirmedAt),d.confirmationState==='confirmed-event'?'ok':'warn');
+  const td=cell(row,'');const btn=document.createElement('button');btn.textContent='Configure';btn.className='secondary';btn.addEventListener('click',()=>openEditor(d));td.className='actions';if(role==='platform-admin'||role==='operator')td.append(btn);
+  const assign=document.createElement('button');assign.textContent='Assign';assign.className='secondary';assign.addEventListener('click',()=>openMetadata(d));if(role==='platform-admin')td.append(assign);if(role==='viewer')td.textContent='Read only';
+ }
+}
+async function refresh(manual=false){
+ if(!token)return;
+ if(loading){if(manual){queued=true;$('refreshState').textContent='Refresh queued...';}return;}
+ loading=true;const current=generation;
+ $('refresh').textContent='Refreshing...';$('refresh').disabled=true;
+ $('refreshState').textContent=(manual?'Manual refresh':'Automatic refresh')+' in progress...';
+ try{const data=await api('/v114/fleet');if(current!==generation)return;role=data.access.role;tenantId=data.access.tenantId;devices=data.devices;available=true;render();syncControls();
+ lastSuccess=new Date().toLocaleTimeString();message('Updated '+lastSuccess);
+ $('refreshState').textContent='Connected ('+role+(tenantId?' / '+tenantId:'')+') | '+(manual?'Manual':'Automatic')+' refresh completed | Auto-refresh every 10 seconds.';
+ }
+ catch(e){if(current!==generation)return;devices=[];available=false;clearEditors();render();message('Fleet unavailable: '+e.message+'. Current health unknown.');$('refreshState').textContent='Connection error | Last successful refresh: '+(lastSuccess||'Never');if(e.status===401){disconnect();message('Authentication expired or rejected. Reconnect.');}}
+ finally{loading=false;$('refresh').textContent='Refresh';$('refresh').disabled=!token;
+ if(queued&&token){queued=false;void refresh(true);}}
+}
+function clearEditors(){
+ editing=null;assigning=null;
+ for(const id of ['customerLabel','siteLabel','displayNameLabel','environment','profile','mode','lighting','mist','rain','wind','morning','afternoon','evening','night'])$(id).value='';
+ for(const id of ['selected','editMessage','metadataSelected','metadataMessage'])$(id).textContent='';
+ $('editor').hidden=true;$('metadataEditor').hidden=true;
+ syncControls();
+}
+function disconnect(){
+ generation++;role=null;tenantId=null;token='';$('token').value='';devices=[];available=false;lastSuccess=null;queued=false;clearEditors();render();$('disconnect').disabled=true;$('refresh').disabled=true;message('Disconnected.');$('refreshState').textContent='Auto-refresh every 10 seconds. Not connected.';
+}
+$('connect').addEventListener('click',()=>{const candidate=$('token').value.trim();if(!/^[A-Za-z0-9_-]{43}$/.test(candidate)){message('Enter a valid access token.');return;}generation++;role=null;tenantId=null;token=candidate;devices=[];available=false;lastSuccess=null;clearEditors();render();$('token').value='';$('disconnect').disabled=false;$('refresh').disabled=false;void refresh(true);});
+$('disconnect').addEventListener('click',disconnect);$('refresh').addEventListener('click',()=>void refresh(true));
+for(const id of ['customerFilter','siteFilter','healthFilter'])$(id).addEventListener('change',()=>{if(id==='customerFilter')$('siteFilter').value='';render();});
+$('search').addEventListener('input',render);
+function openMetadata(d){
+ if(writing||!available||role!=='platform-admin')return;
+ assigning={deviceId:d.deviceId,expectedRevision:d.metadata.revision};
+ for(const k of ['customer','site','displayName'])$(k+'Label').value=d.metadata[k];
+ $('metadataSelected').textContent=d.deviceId+' | assignment revision '+d.metadata.revision;
+ $('metadataMessage').textContent='';$('metadataEditor').hidden=false;syncControls();
+}
+$('closeMetadata').addEventListener('click',()=>{assigning=null;$('metadataEditor').hidden=true;});
+$('saveMetadata').addEventListener('click',async()=>{
+ if(!assigning||!token||writing||!available||role!=='platform-admin')return;
+ const body={...assigning};for(const k of ['customer','site','displayName'])body[k]=$(k+'Label').value.trim();
+ if(body.site&&!body.customer){$('metadataMessage').textContent='Enter a customer before assigning a site.';return;}
+ const current=generation;writing=true;syncControls();
+ try{const res=await api('/v114/metadata',body);if(current!==generation)return;assigning=null;$('metadataMessage').textContent='Labels saved (revision '+res.revision+'). Reopen Assign to edit again.';void refresh(true);}
+ catch(e){if(current!==generation)return;assigning=null;$('metadataMessage').textContent=e.status===409?'Assignment conflict. Close and reopen Assign.':'Assignment failed: '+e.message;}
+ finally{writing=false;syncControls();}
+});
+function syncControls(){
+ const edit=!!(editing&&token&&available&&!writing&&['platform-admin','operator'].includes(role));
+ const assign=!!(assigning&&token&&available&&!writing&&role==='platform-admin');
+ for(const id of ['publish','rollback','environment','profile','mode','lighting','mist','rain','wind','morning','afternoon','evening','night'])$(id).disabled=!edit;
+ for(const id of ['saveMetadata','customerLabel','siteLabel','displayNameLabel'])$(id).disabled=!assign;
+}
+function timeText(n){return String(Math.floor(n/60)).padStart(2,'0')+':'+String(n%60).padStart(2,'0');}
+function openEditor(d){
+ if(writing||!available||!['platform-admin','operator'].includes(role))return;
+ editing={deviceId:d.deviceId,expectedRevision:d.desiredRevision};const c=d.configuration;
+ for(const k of ['environment','profile','mode'])$(k).value=c[k];
+ for(const k of ['mist','rain','wind','lighting'])$(k).value=c.state[k];
+ for(const k of ['morning','afternoon','evening','night'])$(k).value=timeText(c.schedule[k]);
+ $('selected').textContent=d.deviceId+' | editing desired revision '+d.desiredRevision;$('editMessage').textContent='';$('editor').hidden=false;syncControls();
+}
+function buildConfig(){
+ const config={schemaVersion:1,environment:$('environment').value,profile:$('profile').value,mode:$('mode').value,state:{lighting:$('lighting').value},schedule:{}};
+ for(const k of ['mist','rain','wind']){const field=$(k),n=Number(field.value);if(field.value===''||!Number.isFinite(n)||n<(k==='wind'?-1:0)||n>1)throw Error('Invalid '+k);config.state[k]=n;}
+ let prev=-1;for(const k of ['morning','afternoon','evening','night']){const str=$(k).value;if(!/^\d{2}:\d{2}$/.test(str))throw Error('Enter all schedule times');const [h,m]=str.split(':').map(Number);const n=60*h+m;if(n<=prev||n>=1440)throw Error('Schedule must be strictly ascending');prev=n;config.schedule[k]=n;}
+ return config;
+}
+async function mutate(rollback){
+ if(!editing||!token||writing||!available||!['platform-admin','operator'].includes(role))return;
+ const body={...editing};try{if(!rollback)body.config=buildConfig();}catch(e){$('editMessage').textContent=e.message;return;}
+ if(!window.confirm((rollback?'Restore previous configuration for ':'Publish configuration to ')+body.deviceId+'?'))return;
+ const current=generation;writing=true;syncControls();
+ try{const result=await api(rollback?'/v114/rollback':'/v114/publish',body);if(current!==generation)return;
+ $('editMessage').textContent='Desired revision '+result.revision+' saved. Waiting for device agent.';
+ editing=null;$('selected').textContent=body.deviceId+' | published; reopen editor before another change';void refresh(true);
+ }catch(e){if(current!==generation)return;editing=null;$('editMessage').textContent=e.status===409?'Revision conflict or nothing to restore. Reopen editor to load current revision.':'Request failed: '+e.message+'; refresh to check before retrying.';}
+ finally{writing=false;syncControls();}
+}
+$('publish').addEventListener('click',()=>void mutate(false));$('rollback').addEventListener('click',()=>void mutate(true));
+$('close').addEventListener('click',()=>{editing=null;$('editor').hidden=true;});
+syncControls();
+setInterval(()=>void refresh(),10000);
+</script>
+</body></html>
