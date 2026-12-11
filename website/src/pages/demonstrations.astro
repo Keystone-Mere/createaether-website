@@ -1,0 +1,40 @@
+---
+import CommercialLayout from '../components/commercial/CommercialLayout.astro';
+const demo = '/scene-lab/ullswater/?player=1&quality=pi4&weather=auto';
+---
+<CommercialLayout title="Live research demonstrations | Aether" description="Explore Aether's real-time environmental rendering research demonstrations." canonicalPath="/demonstrations/">
+ <p class="eyebrow">Working technology / Research demonstrations</p><h1>See environmental rendering in action.</h1><p class="lead">Explore prototype environments that combine imagery with configurable visual effects. These are engineering references, not a finished commercial catalogue.</p>
+ <section class="section" aria-labelledby="demo-heading"><h2 id="demo-heading">Ullswater research environment</h2><p>See scene-specific rainfall, ripples and vapour in a browser-rendered environment.</p>
+  <div class="demo-screen" id="demo-screen" data-demo={demo}><img src="/scene-lab/ullswater/ullswater-background.jpg" alt="Ullswater research scene" decoding="async"/></div>
+  <div class="actions"><button class="button primary" id="demo-start" type="button" hidden>Play live scene</button><button class="button" id="demo-stop" type="button" hidden>Close scene</button><a href={demo} target="_blank" rel="noopener noreferrer">Open full scene (new tab)</a></div>
+  <p class="micro" id="demo-status" aria-live="polite">Rendering begins only when you start the scene.</p>
+ </section>
+ <section class="section"><h2>Living Garden research environment</h2><p>Explore a separate prototype with changing atmospheric cues driven by the signage scheduler.</p><a class="button" href="/display/demo/" target="_blank" rel="noopener noreferrer">Launch Garden demonstration (new tab)</a></section>
+ <section class="closing"><h2>Evaluate Aether for your venue.</h2><a class="button primary" href="/pilot/">Request a pilot</a></section>
+</CommercialLayout>
+<script>
+const screen = document.querySelector<HTMLElement>('#demo-screen');
+const start = document.querySelector<HTMLButtonElement>('#demo-start');
+const stop = document.querySelector<HTMLButtonElement>('#demo-stop');
+const status = document.querySelector<HTMLElement>('#demo-status');
+let frame: HTMLIFrameElement | null = null;
+if (screen && start && stop && status) {
+  start.hidden = false;
+  const close = (focus = false) => {
+    frame?.remove(); frame = null; start.hidden = false; stop.hidden = true;
+    status.textContent = 'Rendering begins only when you start the scene.';
+    if (focus) start.focus();
+  };
+  const open = () => {
+    if (frame || !screen.dataset.demo) return;
+    frame = document.createElement('iframe');
+    frame.title = 'Aether Ullswater research demonstration'; frame.src = screen.dataset.demo;
+    frame.allowFullscreen = true;
+    screen.append(frame); start.hidden = true; stop.hidden = false;
+    status.textContent = 'Live scene opened'; stop.focus();
+  };
+  start.addEventListener('click', open);
+  stop.addEventListener('click', () => close(true));
+  window.addEventListener('pagehide', () => close());
+}
+</script>

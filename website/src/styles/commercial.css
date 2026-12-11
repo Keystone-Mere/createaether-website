@@ -1,0 +1,42 @@
+body:has(.commercial){background:radial-gradient(ellipse at 87% 1%,#203342 0%,transparent 34%),#080d13;color:#f2f5f3}
+.commercial{--ink:#f2f5f3;--muted:#b5c4cc;--accent:#c6ebd8;--border:#2c4247;--panel:#111d25;max-width:1200px;margin:0 auto;padding:clamp(36px,5vw,76px) clamp(16px,3vw,28px) 48px}
+.commercial h1,.commercial h2,.commercial h3{color:var(--ink);letter-spacing:-.045em;line-height:1.1;margin:0 0 16px}
+.commercial h1{font-size:clamp(2.65rem,5.2vw,4.8rem);max-width:14ch}
+.commercial h2{font-size:clamp(1.95rem,3.2vw,3.2rem)}
+.commercial h3{font-size:1.35rem;letter-spacing:-.025em}
+.commercial p,.commercial li{color:var(--muted);line-height:1.65}
+.commercial .eyebrow{font-size:.72rem;letter-spacing:.15em;text-transform:uppercase;font-weight:750;color:var(--accent);margin:0 0 14px}
+.commercial .lead{font-size:clamp(1.1rem,1.8vw,1.35rem);max-width:59ch}
+.commercial .micro{font-size:.8rem;color:#a7b8c0}
+.commercial .hero{display:grid;grid-template-columns:1fr 1.1fr;gap:clamp(24px,4vw,58px);align-items:center}
+.commercial .hero figure,.commercial figure{margin:0;min-width:0}
+.commercial figure img{width:100%;aspect-ratio:16/10;object-fit:cover;border:1px solid var(--border);border-radius:14px}
+.commercial figcaption{font-size:.8rem;color:var(--muted);margin:10px 0 0;line-height:1.5}
+.commercial .actions{display:flex;gap:12px;flex-wrap:wrap;align-items:center;margin:26px 0 16px}
+.commercial .button{display:inline-flex;align-items:center;justify-content:center;min-height:46px;max-width:100%;padding:12px 20px;border-radius:999px;border:1px solid #52716d;background:transparent;color:var(--ink);text-decoration:none;font:inherit;font-weight:700;text-align:center;cursor:pointer}
+.commercial .button.primary{background:var(--accent);color:#122820;border-color:var(--accent)}
+.commercial .button:hover{filter:brightness(1.12)}
+.commercial a:not(.button){color:var(--accent)}
+.commercial a:focus-visible,.commercial button:focus-visible{outline:2px solid #7dd3fc;outline-offset:4px}
+.commercial .section{margin:clamp(46px,7vw,86px) 0 0;padding-top:clamp(30px,5vw,50px);border-top:1px solid var(--border)}
+.commercial .section-heading{max-width:720px;margin-bottom:24px}
+.commercial .grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px}
+.commercial .grid.two{grid-template-columns:repeat(2,minmax(0,1fr))}
+.commercial .panel{padding:26px;border:1px solid var(--border);border-radius:14px;background:var(--panel);min-width:0}
+.commercial .panel p:last-child{margin-bottom:0}
+.commercial .sectors{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:16px}
+.commercial .sector{grid-column:span 2;border:1px solid var(--border);border-radius:14px;overflow:hidden;background:var(--panel);min-width:0}
+.commercial .sector:nth-child(n+4){grid-column:span 3}
+.commercial .sector img{width:100%;aspect-ratio:16/10;object-fit:cover}
+.commercial .sector-copy{padding:24px}
+.commercial .sector-copy p{margin:0 0 12px}
+.commercial .split{display:grid;grid-template-columns:1fr 1fr;gap:clamp(24px,5vw,64px);align-items:start}
+.commercial .closing{margin:clamp(46px,7vw,86px) 0 0;padding:clamp(24px,5vw,48px);border:1px solid #46675d;border-radius:18px;background:linear-gradient(145deg,#142823,#14212b)}
+.commercial .closing p{max-width:70ch}
+.commercial .demo-screen{position:relative;aspect-ratio:16/9;overflow:hidden;border:1px solid var(--border);border-radius:14px;background:#091219}
+.commercial .demo-screen img{width:100%;height:100%;object-fit:cover}
+.commercial .demo-screen iframe{position:absolute;inset:0;width:100%;height:100%;border:0}
+.commercial [hidden]{display:none!important}
+@media(max-width:860px){.commercial .hero,.commercial .split{grid-template-columns:1fr}.commercial .sectors{grid-template-columns:repeat(2,minmax(0,1fr))}.commercial .sector,.commercial .sector:nth-child(n+4){grid-column:auto}.commercial .grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:560px){.commercial .grid,.commercial .grid.two,.commercial .sectors{grid-template-columns:1fr}.commercial .panel,.commercial .sector-copy{padding:20px}.commercial h1{font-size:clamp(2.2rem,10vw,3.1rem)}}
+@media(prefers-reduced-motion:reduce){html:has(.commercial){scroll-behavior:auto}}

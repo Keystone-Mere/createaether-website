@@ -1,0 +1,28 @@
+---
+import SiteHeader from '../SiteHeader.astro';
+import SiteFooter from '../SiteFooter.astro';
+import '../../styles/design-system.css';
+import '../../styles/commercial.css';
+interface Props { title: string; description: string; canonicalPath: string; }
+const { title, description, canonicalPath } = Astro.props;
+const canonical = new URL(canonicalPath, 'https://createaether.com');
+---
+<!doctype html>
+<html lang="en">
+<head>
+ <meta charset="UTF-8"/>
+ <meta name="viewport" content="width=device-width,initial-scale=1"/>
+ <title>{title}</title>
+ <meta name="description" content={description}/>
+ <link rel="canonical" href={canonical}/>
+ <meta property="og:title" content={title}/>
+ <meta property="og:description" content={description}/>
+ <meta property="og:url" content={canonical}/>
+ <link rel="icon" type="image/svg+xml" href="/favicon.svg"/>
+</head>
+<body>
+ <SiteHeader/>
+ <main id="main" class="commercial"><slot/></main>
+ <SiteFooter/>
+</body>
+</html>
