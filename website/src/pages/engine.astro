@@ -1,9 +1,20 @@
 ---
 import CommercialLayout from '../components/commercial/CommercialLayout.astro';
+const lifecycle = [
+ {title:'Initialise', body:'Load an approved environment with an appropriate device profile.'},
+ {title:'Configure', body:'Set supported, bounded environmental parameters and scheduling cues.'},
+ {title:'Manage playback', body:'Explore pause, resume and disposal controls appropriate to the host application.'},
+ {title:'Observe', body:'Explore capability reporting and runtime health events.'},
+];
 ---
 <CommercialLayout title="Aether Engine | Integration discovery" description="Explore future state-driven environmental rendering integrations for digital platforms." canonicalPath="/engine/">
- <p class="eyebrow">In development / Integration discovery</p><h1>An environmental layer for your platform.</h1><p class="lead">Aether's browser-native runtime provides a foundation for configurable, embeddable ambient environments. We are exploring controlled integrations for web product teams.</p>
- <div class="actions"><a class="button primary" href="/pilot/">Discuss integration requirements</a><a class="button" href="/technology/">Explore the runtime</a></div>
- <section class="section"><h2>Potential applications</h2><div class="grid"><article class="panel"><h3>Hospitality portals</h3><p>Location-inspired visual environments within a guest-facing digital experience.</p></article><article class="panel"><h3>Wellness platforms</h3><p>Ambient scenes configured to complement an existing digital product.</p></article><article class="panel"><h3>Branded interfaces</h3><p>State-driven visual layers for customer-facing web experiences.</p></article></div></section>
- <section class="section split"><div><p class="eyebrow">Proposed direction</p><h2>Configure state, not video.</h2></div><div><p>Future integrations may initialise an approved scene, control supported environmental parameters and manage rendering lifecycle. A production SDK, API contract, support terms and licensing are not generally available.</p><p>Existing technology demonstrations are research references, not a public integration SDK.</p></div></section>
+ <section class="hero"><div><p class="eyebrow">In development / Integration discovery</p><h1>An environmental layer for your platform.</h1><p class="lead">Aether's browser-native runtime provides a foundation for configurable, embeddable ambient environments. We are exploring controlled integrations for web product teams.</p><div class="actions"><a class="button primary" href="/pilot/?interest=integration#integration-enquiry">Discuss integration requirements</a><a class="button" href="/technology/">Explore the runtime</a></div><p class="micro">Commercial SDK access is not generally available.</p></div><div class="panel"><p class="eyebrow">Proposed integration lifecycle</p>{lifecycle.map(step => <div class="lifecycle-step"><h3>{step.title}</h3><p>{step.body}</p></div>)}<p class="micro">Illustrative design direction, not a released API contract.</p></div></section>
+ <section class="section"><div class="section-heading"><p class="eyebrow">Potential applications</p><h2>Ambient experiences inside existing products.</h2></div><div class="grid"><article class="panel"><h3>Hospitality portals</h3><p>Location-inspired visual environments within a guest-facing digital experience.</p></article><article class="panel"><h3>Wellness platforms</h3><p>Ambient scenes configured to complement an existing digital product.</p></article><article class="panel"><h3>Branded interfaces</h3><p>State-driven visual layers for customer-facing web experiences.</p></article></div></section>
+ <section class="section split"><div><p class="eyebrow">Integration discovery</p><h2>Define requirements before committing to an SDK.</h2></div><div><p>We are exploring controlled embeds and licensed runtime access as separate commercial integration options. Performance budgets, lifecycle controls, deployment boundaries and security requirements would be assessed with prospective partners.</p><p>A production SDK, versioned API contract, support terms and licensing are not generally available. Existing demonstrations are engineering references, not a public integration SDK.</p></div></section>
+ <section class="closing"><h2>Discuss your platform.</h2><p>Tell us about your product, intended environment, host technology and integration requirements.</p><a class="button primary" href="/pilot/?interest=integration#integration-enquiry">Discuss integration requirements</a></section>
 </CommercialLayout>
+<style>
+.lifecycle-step{padding:14px 0;border-top:1px solid var(--border)}
+.lifecycle-step h3{font-size:1.12rem;margin:0 0 6px}
+.lifecycle-step p{margin:0;font-size:.95rem}
+</style>
