@@ -1,15 +1,17 @@
 ---
 interface Props { privacyMode?: boolean; }
 const { privacyMode = false } = Astro.props;
+// Only approved, controlled diagnostic environments may initialise analytics.
+// A public opt-in experience requires a separate privacy and consent review.
+const analyticsEnabled = import.meta.env.PUBLIC_AETHER_ENABLE_POSTHOG === 'true' && !privacyMode;
 ---
 
-<script
+{analyticsEnabled && <script
   is:inline
   define:vars={{
     apiKey: import.meta.env.PUBLIC_POSTHOG_PROJECT_TOKEN,
     apiHost: import.meta.env.PUBLIC_POSTHOG_HOST,
     isDevelopment: import.meta.env.DEV,
-    privacyMode,
   }}
 >
   if (!apiKey || !apiHost) {
@@ -26,16 +28,19 @@ const { privacyMode = false } = Astro.props;
     window.posthog.init(apiKey, {
       api_host: apiHost,
       defaults: '2026-01-30',
-      // The Temple check-in asks about feelings. Keep only deliberate session events.
-      autocapture: !privacyMode,
-      capture_dead_clicks: !privacyMode,
-      capture_heatmaps: !privacyMode,
-      disable_session_recording: privacyMode,
+      // No automatic capture, replay or persistent browser identifiers.
+      autocapture: false,
+      capture_dead_clicks: false,
+      capture_heatmaps: false,
+      capture_pageview: false,
+      capture_pageleave: false,
+      disable_session_recording: true,
+      persistence: 'memory',
       capture_exceptions: {
-        capture_unhandled_errors: true,
-        capture_unhandled_rejections: true,
+        capture_unhandled_errors: false,
+        capture_unhandled_rejections: false,
         capture_console_errors: false,
       },
     });
   }
-</script>
+</script>}
