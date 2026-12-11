@@ -1,12 +1,6 @@
 ---
 import CommercialLayout from '../components/commercial/CommercialLayout.astro';
-const sectors = [
- {id:'hospitality',title:'Hospitality', image:'hotel-lobby.webp', description:'Distinctive arrival experiences for receptions, guest lounges and hotels.'},
- {id:'wellness',title:'Wellness', image:'spa-lounge.webp', description:'Gentle environmental movement for spas, retreats and quiet spaces.'},
- {id:'workplaces',title:'Workplaces', image:'corporate-lobby.webp', description:'A visual identity for offices, receptions and shared interiors.'},
- {id:'healthcare',title:'Healthcare waiting spaces', image:null, description:'A non-broadcast visual alternative for dental practices, clinics and waiting rooms.'},
- {id:'residential-care',title:'Residential care', image:null, description:'Explore familiar scenery and location-inspired imagery for communal areas.'},
-];
+import { markets as sectors } from '../lib/commercial/markets';
 ---
 <CommercialLayout title="Aether | Environmental canvas technology for commercial spaces" description="Adaptive, real-time environmental displays for hospitality, healthcare, residential care, wellness and commercial interiors." canonicalPath="/">
  <section class="hero">
@@ -25,7 +19,7 @@ const sectors = [
  </section>
  <section class="section" aria-labelledby="industries-title">
   <div class="section-heading"><p class="eyebrow">Industries</p><h2 id="industries-title">One technology. Different environments.</h2><p>From premium hospitality to shared waiting spaces, start with the setting and its audience.</p></div>
-  <div class="sectors">{sectors.map(sector=><article class="sector">{sector.image && <img src={'/images/commercial/'+sector.image} alt={sector.title+' installation concept'} loading="lazy" decoding="async"/>}<div class="sector-copy"><p class="eyebrow">{sector.image ? 'Illustrative concept' : 'Potential application'}</p><h3>{sector.title}</h3><p>{sector.description}</p><a href={'/solutions/#'+sector.id}>Explore this sector</a></div></article>)}</div>
+  <div class="sectors">{sectors.map(sector=><article class="sector"><img src={'/images/commercial/'+sector.image} alt={sector.alt} loading="lazy" decoding="async"/><div class="sector-copy"><p class="eyebrow">Illustrative concept</p><h3>{sector.title}</h3><p>{sector.description}</p><a href={'/solutions/#'+sector.id}>Explore this sector</a></div></article>)}</div>
   <p class="micro">Illustrative concepts and potential use cases, not completed customer installations.</p>
   <a class="button" href="/solutions/">Explore industries</a>
  </section>
