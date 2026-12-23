@@ -1,37 +1,243 @@
 ---
 import CommercialLayout from '../components/commercial/CommercialLayout.astro';
-import { markets as sectors } from '../lib/commercial/markets';
+import { markets } from '../lib/commercial/markets';
+
+const demo = '/scene-lab/ullswater/?player=1&quality=pi4&weather=auto';
+const featured = markets.slice(0, 3);
+const care = markets.slice(3);
 ---
-<CommercialLayout title="Aether | Environmental canvas technology for commercial spaces" description="Adaptive, real-time environmental displays for hospitality, healthcare, residential care, wellness and commercial interiors." canonicalPath="/">
- <section class="hero">
-  <div>
-   <p class="eyebrow">Generative environmental technology</p>
-   <h1>Transform screens into living environments.</h1>
-   <p class="lead">Aether brings evolving digital landscapes to hospitality, healthcare, residential care and commercial interiors. Rendered in real time, with atmosphere configured for your space.</p>
-   <div class="actions"><a class="button primary" href="/pilot/">Request a pilot</a><a class="button" href="/demonstrations/">See a live demonstration</a></div>
-   <p class="micro">Working technology. Commercial deployment under pilot validation.</p>
+<CommercialLayout title="Aether | Atmosphere, engineered." description="Real-time environmental canvas technology for hospitality, wellness, workplaces and care settings. Explore Aether's working browser-rendered environments and arrange a commercial pilot." canonicalPath="/">
+  <div class="v3">
+    <section class="masthead" aria-labelledby="hero-title">
+      <div class="masthead-copy">
+        <div>
+          <p class="kicker">Environmental canvas technology</p>
+          <h1 id="hero-title">Atmosphere,<br/><em>engineered.</em></h1>
+        </div>
+        <div class="intro">
+          <p class="lead">Bring digital landscapes to life in the spaces people occupy. Real-time environmental rendering, shaped around your venue.</p>
+          <div class="actions">
+            <a class="button primary" href="/pilot/">Request a pilot <span aria-hidden="true">↗</span></a>
+            <a class="text-link" href="#experience">Experience Aether <span aria-hidden="true">↓</span></a>
+          </div>
+        </div>
+      </div>
+      <figure id="experience" class="experience">
+        <div class="scene" id="v3-scene" data-src={demo}>
+          <img src="/scene-lab/ullswater/ullswater-background.jpg" alt="Autumn trees framing a lake and mountains in the Ullswater research environment" fetchpriority="high" decoding="async"/>
+          <div class="scene-label"><span>Ullswater</span><small>Research environment</small></div>
+        </div>
+        <figcaption class="scene-bar">
+          <div>
+            <strong>See the environment change.</strong>
+            <p id="v3-status" aria-live="polite">Still preview. Start the live scene to experience the rendering engine.</p>
+          </div>
+          <div class="scene-actions">
+            <a class="button" id="v3-launch" href={demo}>Play live scene <span aria-hidden="true">▷</span></a>
+            <button class="button" id="v3-stop" type="button" hidden>Close live scene</button>
+            <a class="text-link" href="/demonstrations/">More demos <span aria-hidden="true">↗</span></a>
+          </div>
+        </figcaption>
+      </figure>
+      <div class="principles">
+        <div><strong>Rendered locally</strong><span>Browser-based scene effects</span></div>
+        <div><strong>State-driven</strong><span>Independently configurable atmosphere</span></div>
+        <div><strong>Built for spaces</strong><span>Commercial pilots under validation</span></div>
+      </div>
+    </section>
+
+    <section class="editorial" aria-labelledby="canvas-title">
+      <div class="section-intro">
+        <div><p class="kicker">Environmental Canvas</p><h2 id="canvas-title">A different kind<br/>of digital display.</h2></div>
+        <div><p>Aether transforms a screen into an environmental layer for your interior. Rather than playing a fixed video sequence, the browser renders supported effects that respond to scene settings and schedules.</p>
+          <a class="text-link" href="/environmental-canvas/">Explore Environmental Canvas <span aria-hidden="true">↗</span></a>
+        </div>
+      </div>
+      <figure class="architecture-image">
+        <img src="/images/commercial/hotel-lobby.webp" alt="Illustrative hotel interior with a large landscape display integrated into a timber and stone wall" loading="lazy" decoding="async"/>
+        <figcaption>Illustrative AI-generated installation concept. Not a customer installation.</figcaption>
+      </figure>
+    </section>
+
+    <section class="editorial" aria-labelledby="markets-title">
+      <div class="section-intro">
+        <div><p class="kicker">Industries</p><h2 id="markets-title">Designed around<br/>the space.</h2></div>
+        <div><p>From a memorable arrival to a quiet communal room, configure the visual atmosphere to suit the audience, display and setting.</p><a class="text-link" href="/solutions/">Explore all industries <span aria-hidden="true">↗</span></a></div>
+      </div>
+      <div class="market-grid">
+        {featured.map(market => <article class="market">
+          <a class="market-photo" href={'/solutions/#'+market.id} aria-label={'Explore '+market.title}><img src={'/images/commercial/'+market.image} alt={market.alt} loading="lazy" decoding="async"/></a>
+          <div class="market-copy"><h3><a href={'/solutions/#'+market.id}>{market.title} <span aria-hidden="true">↗</span></a></h3><p>{market.description}</p></div>
+        </article>)}
+      </div>
+      <div class="care-grid">
+        {care.map(market => <article class="care-market">
+          <a href={'/solutions/#'+market.id} aria-label={'Explore '+market.title}><img src={'/images/commercial/'+market.image} alt={market.alt} loading="lazy" decoding="async"/></a>
+          <div><h3><a href={'/solutions/#'+market.id}>{market.title} <span aria-hidden="true">↗</span></a></h3><p>{market.description}</p></div>
+        </article>)}
+      </div>
+      <p class="note">Illustrative concepts and potential applications, not completed customer installations.</p>
+    </section>
+
+    <section class="editorial tech" aria-labelledby="tech-title">
+      <div class="section-intro"><div><p class="kicker">Technology</p><h2 id="tech-title">Beyond the<br/>video loop.</h2></div><div><p>Scene imagery and supported environmental effects are separate. Rain, motion and atmosphere can change without replacing the source imagery.</p><a class="text-link" href="/technology/">Inside the technology <span aria-hidden="true">↗</span></a></div></div>
+      <div class="tech-compare">
+        <article><p class="kicker">Conventional video</p><div class="sequence" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></div><h3>Fixed sequence</h3><p>Recorded changes are baked into the file.</p></article>
+        <article><p class="kicker">Aether rendering</p><div class="state-diagram" aria-hidden="true"><span>Scene</span><span>+</span><span>State</span><span>→</span><span>Display</span></div><h3>Responsive environment</h3><p>Supported effects and scheduling can evolve independently.</p></article>
+      </div>
+      <div class="technical-note"><strong>Edge rendering research</strong><p>Working browser-based prototypes include an Ullswater research scene with a Raspberry Pi 4 quality profile and a separate scheduled Garden environment. Deployment suitability and performance depend on hardware and enabled effects.</p><a class="text-link" href="/demonstrations/">Explore research demonstrations <span aria-hidden="true">↗</span></a></div>
+    </section>
+
+    <section class="editorial" aria-labelledby="deploy-title">
+      <div class="section-intro"><div><p class="kicker">Deployment</p><h2 id="deploy-title">Start with<br/>one space.</h2></div><div><p>We assess the screen, viewing conditions and player requirements before agreeing a scoped pilot. Hardware can be quoted separately where needed.</p></div></div>
+      <ol class="steps">
+        <li><span>01</span><h3>Assess the venue</h3><p>Review audience, display placement and operating requirements.</p></li>
+        <li><span>02</span><h3>Configure the pilot</h3><p>Select an environment and a suitable device and motion profile.</p></li>
+        <li><span>03</span><h3>Evaluate deployment</h3><p>Review visual suitability, stability and support needs before expanding.</p></li>
+      </ol>
+    </section>
+
+    <section class="editorial engine" aria-labelledby="engine-title">
+      <div><p class="kicker">Aether Engine · In development</p><h2 id="engine-title">An environmental layer for digital products.</h2></div>
+      <div><p>We are exploring licensed embeds and state-driven runtime integrations for web platforms. Commercial SDK access and support arrangements are not yet generally available.</p><a class="text-link" href="/engine/">Discuss an integration <span aria-hidden="true">↗</span></a></div>
+    </section>
+    <section class="invitation" aria-labelledby="pilot-title">
+      <div><p class="kicker">Pilot enquiries</p><h2 id="pilot-title">Imagine Aether<br/>in your space.</h2><p>Tell us about your venue, existing displays and the atmosphere you want to create.</p></div>
+      <a class="button primary" href="/pilot/">Request a pilot <span aria-hidden="true">↗</span></a>
+    </section>
   </div>
-  <figure><img src="/images/commercial/hotel-lobby.webp" alt="Illustrative hotel reception with a large environmental landscape display" fetchpriority="high" decoding="async"/><figcaption>AI-generated installation concept. Not a customer installation.</figcaption></figure>
- </section>
- <section class="section" aria-labelledby="canvas-title">
-  <div class="section-heading"><p class="eyebrow">Environmental Canvas</p><h2 id="canvas-title">An environmental canvas for your space.</h2><p>Replace passive looping imagery with a scene whose visual effects can change independently. Configure supported weather, motion and scheduled atmosphere to suit the setting.</p><a class="button" href="/environmental-canvas/">Explore Environmental Canvas</a></div>
-  <div class="grid"><article class="panel"><h3>Evolving atmosphere</h3><p>Visual effects respond to scene settings and scheduled changes.</p></article><article class="panel"><h3>Local browser rendering</h3><p>Scene effects render on the display device, rather than requiring a continuous video stream.</p></article><article class="panel"><h3>Configurable visual intensity</h3><p>Tune supported motion and environmental effects for the venue and hardware.</p></article></div>
- </section>
- <section class="section" aria-labelledby="industries-title">
-  <div class="section-heading"><p class="eyebrow">Industries</p><h2 id="industries-title">One technology. Different environments.</h2><p>From premium hospitality to shared waiting spaces, start with the setting and its audience.</p></div>
-  <div class="sectors">{sectors.map(sector=><article class="sector"><img src={'/images/commercial/'+sector.image} alt={sector.alt} loading="lazy" decoding="async"/><div class="sector-copy"><p class="eyebrow">Illustrative concept</p><h3>{sector.title}</h3><p>{sector.description}</p><a href={'/solutions/#'+sector.id}>Explore this sector</a></div></article>)}</div>
-  <p class="micro">Illustrative concepts and potential use cases, not completed customer installations.</p>
-  <a class="button" href="/solutions/">Explore industries</a>
- </section>
- <section class="section split">
-  <div><p class="eyebrow">Beyond the video loop</p><h2>Change the atmosphere, not the video file.</h2><p>Aether separates scene imagery from parameterised environmental effects. A supported state change can alter rain, motion or atmosphere without replacing the source image.</p><a class="button" href="/technology/">How the technology works</a></div>
-  <div class="grid two"><article class="panel"><p class="eyebrow">Conventional video</p><h3>Fixed sequence</h3><p>Recorded visual changes are part of the file.</p></article><article class="panel"><p class="eyebrow">Aether</p><h3>State-driven scene</h3><p>Supported effects and scheduling can change independently of scene imagery.</p></article></div>
- </section>
- <section class="section" aria-labelledby="deploy-title">
-  <div class="section-heading"><p class="eyebrow">Deployment</p><h2 id="deploy-title">Designed for commercial screens.</h2><p>Begin with an assessment of your display, viewing conditions and hardware. Local rendering and device-specific profiles are undergoing pilot validation. Where required, a suitable screen and player can be quoted separately.</p></div>
-  <div class="grid"><article class="panel"><p class="eyebrow">01 / Assess</p><h3>Understand your space</h3><p>Identify audience, placement and display requirements.</p></article><article class="panel"><p class="eyebrow">02 / Configure</p><h3>Agree a pilot</h3><p>Choose a scoped environment and appropriate device settings.</p></article><article class="panel"><p class="eyebrow">03 / Review</p><h3>Evaluate deployment</h3><p>Review visual suitability, stability and support needs before expansion.</p></article></div>
- </section>
- <section class="section split"><div><p class="eyebrow">Working technology</p><h2>See environmental rendering in action.</h2><p>Explore a working research environment to see how supported effects change a scene. These demonstrations are engineering references, not the commercial catalogue.</p><a class="button" href="/demonstrations/">Open demonstrations</a></div><figure><img src="/scene-lab/ullswater/ullswater-background.jpg" alt="Lake District-inspired landscape used in the research demonstration" loading="lazy" decoding="async"/><figcaption>Ullswater research environment</figcaption></figure></section>
- <section class="section split"><div><p class="eyebrow">Aether Engine / In development</p><h2>An environmental layer for digital products.</h2></div><div><p>We are exploring licensed embeds and state-driven runtime integrations for web platforms. Commercial SDK access and support arrangements are not yet generally available.</p><a class="button" href="/engine/">Discuss an integration</a></div></section>
- <section class="closing"><p class="eyebrow">Pilot enquiries</p><h2>Explore Aether in your space.</h2><p>Tell us about your venue, displays and environment requirements. We will assess suitability and discuss a scoped pilot.</p><a class="button primary" href="/pilot/">Request a pilot</a></section>
 </CommercialLayout>
+
+<script>
+  const scene = document.querySelector<HTMLElement>('#v3-scene');
+  const launch = document.querySelector<HTMLAnchorElement>('#v3-launch');
+  const stop = document.querySelector<HTMLButtonElement>('#v3-stop');
+  const status = document.querySelector<HTMLElement>('#v3-status');
+  let frame: HTMLIFrameElement | null = null;
+  if (scene && launch && stop && status) {
+    const close = (focus = false) => {
+      frame?.remove();
+      frame = null;
+      scene.classList.remove('is-live');
+      launch.hidden = false;
+      stop.hidden = true;
+      status.textContent = 'Still preview. Start the live scene to experience the rendering engine.';
+      if (focus) launch.focus();
+    };
+    launch.addEventListener('click', (event) => {
+      if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || !scene.dataset.src) return;
+      event.preventDefault();
+      if (frame) return;
+      frame = document.createElement('iframe');
+      frame.title = 'Aether Ullswater live research environment';
+      frame.src = scene.dataset.src;
+      frame.allowFullscreen = true;
+      scene.append(frame);
+      scene.classList.add('is-live');
+      launch.hidden = true;
+      stop.hidden = false;
+      status.textContent = 'Live research scene opened. Close it to stop rendering.';
+      stop.focus();
+    });
+    stop.addEventListener('click', () => close(true));
+    window.addEventListener('pagehide', () => close());
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden && frame) close();
+    });
+  }
+</script>
+
+<style>
+  :global(body:has(.v3)) { background: #101512; color: #f4f2e9; }
+  :global(main.commercial:has(.v3)) { max-width: 1392px; padding: 38px clamp(20px, 4vw, 60px) 0; }
+  .v3 { --paper: #f4f2e9; --soft: #bfc7bc; --line: #364039; --sage: #d7e4cc; --dark: #101512; color: var(--paper); }
+  .v3 h1, .v3 h2, .v3 h3 { color: var(--paper); font-weight: 530; }
+  .v3 h1 { font-size: clamp(3.1rem, 8.2vw, 8.4rem); max-width: none; letter-spacing: -.078em; line-height: .91; margin: 0; }
+  .v3 h1 em { font-family: Georgia, 'Times New Roman', serif; font-weight: 400; color: #dce6d3; letter-spacing: -.07em; }
+  .v3 h2 { font-size: clamp(2.5rem, 5.3vw, 5.4rem); letter-spacing: -.065em; line-height: .99; margin: 0; }
+  .v3 h3 { font-size: clamp(1.25rem, 2.3vw, 1.8rem); letter-spacing: -.035em; margin: 0 0 10px; }
+  .v3 p, .v3 li { color: var(--soft); font-size: 1rem; line-height: 1.65; }
+  .v3 .kicker { font-size: .72rem; color: #c1d2bb; letter-spacing: .15em; text-transform: uppercase; font-weight: 650; margin: 0 0 20px; }
+  .v3 .lead { font-size: clamp(1rem, 1.5vw, 1.25rem); line-height: 1.65; margin: 0; }
+  .masthead-copy { display: grid; grid-template-columns: 1.25fr .75fr; gap: 35px; align-items: end; padding: 45px 0 40px; }
+  .intro { max-width: 440px; justify-self: end; }
+  .v3 .actions { margin: 24px 0 0; gap: 20px; align-items: center; }
+  .v3 .button { border: 1px solid #66786a; border-radius: 5px; color: var(--paper); padding: 13px 18px; min-height: 48px; gap: 14px; font-size: .9rem; font-weight: 650; white-space: normal; }
+  .v3 .button.primary { border-color: var(--sage); background: var(--sage); color: #172119; }
+  .v3 .text-link { display: inline-flex; gap: 10px; align-items: center; color: var(--paper); text-decoration: none; border-bottom: 1px solid #849082; font-size: .9rem; font-weight: 600; padding: 8px 0; min-height: 44px; }
+  .v3 .text-link:hover { border-color: var(--paper); }
+  .experience { scroll-margin-top: 12px; }
+  .scene { position: relative; aspect-ratio: 16/8.2; background: #1c2822; overflow: hidden; border-radius: 3px; }
+  .v3 .scene img, .v3 .scene iframe { width: 100%; height: 100%; object-fit: cover; object-position: center; border: 0; border-radius: 0; aspect-ratio: auto; }
+  .scene iframe { position: absolute; inset: 0; }
+  .scene-label { position: absolute; left: 20px; bottom: 20px; background: #111b16e8; padding: 14px 19px; display: grid; gap: 3px; color: var(--paper); pointer-events: none; }
+  .scene-label span { font-size: 1rem; font-weight: 650; }
+  .scene-label small { color: #c4cfc3; font-size: .77rem; }
+  .scene.is-live .scene-label { display: none; }
+  .scene-bar { display: flex; align-items: center; justify-content: space-between; gap: 22px; margin: 0; padding: 18px 0; }
+  .scene-bar strong { color: var(--paper); font-size: 1rem; }
+  .v3 .scene-bar p { font-size: .8rem; margin: 4px 0 0; }
+  .scene-actions { display: flex; flex-wrap: wrap; gap: 18px; align-items: center; }
+  .principles { display: grid; grid-template-columns: repeat(3, 1fr); margin-top: 22px; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); padding: 25px 0; gap: 22px; }
+  .principles div { display: grid; gap: 6px; }
+  .principles strong { font-size: 1.05rem; font-weight: 550; }
+  .principles span { font-size: .85rem; color: var(--soft); }
+  .editorial { padding-top: clamp(64px, 9vw, 122px); }
+  .section-intro, .engine { display: grid; grid-template-columns: 1.1fr .9fr; gap: clamp(22px, 6vw, 82px); align-items: end; margin-bottom: 32px; }
+  .section-intro p:not(.kicker), .engine p:not(.kicker) { max-width: 53ch; margin: 0 0 14px; }
+  .v3 .architecture-image img { width: 100%; aspect-ratio: 2.3/1; object-fit: cover; object-position: center 52%; border: 0; border-radius: 3px; }
+  .v3 figcaption, .v3 .note { color: var(--soft); font-size: .78rem; }
+  .market-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 24px; }
+  .market { min-width: 0; }
+  .market-photo { display: block; overflow: hidden; border-radius: 3px; }
+  .market-photo img { aspect-ratio: 4/3; width: 100%; object-fit: cover; }
+  .market-copy { padding: 20px 0 10px; }
+  .market h3 a, .care-market h3 a { color: var(--paper); text-decoration: none; display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
+  .market h3 a:hover, .care-market h3 a:hover { text-decoration: underline; }
+  .market h3 span, .care-market h3 span { font-size: 1rem; color: #d4e3ce; }
+  .market p, .care-market p { margin: 0; font-size: .9rem; }
+  .care-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 28px; margin-top: 20px; padding-top: 24px; border-top: 1px solid var(--line); }
+  .care-market { display: grid; grid-template-columns: 43% 1fr; gap: 18px; align-items: center; }
+  .care-market img { width: 100%; aspect-ratio: 4/3; object-fit: cover; border-radius: 3px; }
+  .care-market h3 { font-size: 1.15rem; }
+  .tech-compare { display: grid; grid-template-columns: 1fr 1fr; gap: 1px; background: var(--line); border: 1px solid var(--line); }
+  .tech-compare article { background: #171e19; padding: clamp(18px, 3.4vw, 44px); min-width: 0; }
+  .tech-compare article:last-child { background: #223026; }
+  .tech-compare p:last-child { margin: 0; }
+  .sequence, .state-diagram { min-height: 92px; display: flex; align-items: center; gap: 7px; margin: 8px 0 20px; }
+  .sequence i { flex: 1; height: 42px; border: 1px solid #627264; background: linear-gradient(150deg, #39483d, #26332a); }
+  .state-diagram { justify-content: space-between; flex-wrap: wrap; color: #c9d8c7; }
+  .state-diagram span:nth-child(odd) { border: 1px solid #99b19a; padding: 10px 8px; font-size: clamp(.67rem, 1vw, .9rem); }
+  .technical-note { margin-top: 22px; display: grid; grid-template-columns: .65fr 1.35fr; gap: 12px 26px; padding: 24px 0; border-bottom: 1px solid var(--line); align-items: start; }
+  .technical-note p { margin: 0; }
+  .technical-note .text-link { grid-column: 2; justify-self: start; }
+  .steps { list-style: none; padding: 0; margin: 0; display: grid; grid-template-columns: repeat(3, 1fr); gap: 24px; }
+  .steps li { border-top: 1px solid var(--line); padding-top: 24px; }
+  .steps span { display: block; font-size: .8rem; color: #c1d2bb; margin-bottom: 18px; }
+  .steps p { margin: 0; }
+  .engine { margin-top: clamp(64px, 9vw, 122px); padding: 35px 0; border-top: 1px solid var(--line); margin-bottom: 0; }
+  .engine h2 { font-size: clamp(2.3rem, 4.4vw, 4.4rem); }
+  .invitation { margin: 65px 0 0; background: #dce5d5; color: #182219; padding: clamp(25px, 6vw, 72px); display: flex; align-items: end; justify-content: space-between; gap: 24px; border-radius: 4px; }
+  .invitation h2, .invitation p, .invitation .kicker { color: #182219; }
+  .invitation p:not(.kicker) { max-width: 58ch; margin-bottom: 0; }
+  .invitation .button.primary { color: #f4f2e9; background: #253a2c; border-color: #253a2c; flex-shrink: 0; }
+  @media (max-width: 960px) {
+    .masthead-copy, .section-intro, .engine { grid-template-columns: 1fr; gap: 24px; }
+    .intro { justify-self: start; max-width: 610px; }
+    .masthead-copy { padding-top: 20px; }
+    .care-market { grid-template-columns: 1fr; }
+  }
+  @media (max-width: 650px) {
+    :global(main.commercial:has(.v3)) { padding-top: 10px; }
+    .v3 h1 { font-size: clamp(2.8rem, 12vw, 4.7rem); }
+    .scene { aspect-ratio: 16/10; }
+    .scene-label { left: 9px; bottom: 9px; padding: 8px 11px; }
+    .scene-bar, .invitation { align-items: flex-start; flex-direction: column; }
+    .principles, .steps { grid-template-columns: 1fr; }
+    .principles { gap: 18px; }
+    .market-grid, .care-grid, .tech-compare, .technical-note { grid-template-columns: 1fr; }
+    .care-market { grid-template-columns: 42% 1fr; }
+    .technical-note .text-link { grid-column: 1; }
+    .v3 .architecture-image img { aspect-ratio: 4/3; }
+  }
+</style>
