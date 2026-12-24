@@ -1,0 +1,331 @@
+---
+// Query parameters are applied client-side in static builds.
+---
+<main class="albert-dock-lab">
+  <header><h1>Royal Albert Dock</h1><p>Research scene V1.1 · rainfall, masked dock ripples and atmospheric vapour</p></header>
+  <div class="layout">
+    <section class="viewer">
+      <div class="stage" id="albert-dock-stage">
+        <img src="/scene-lab/royal-albert-dock/royal-albert-dock-background.webp" alt="AI-enhanced Royal Albert Dock waterfront research image" />
+        <canvas id="albert-dock-weather" aria-hidden="true"></canvas>
+      </div>
+      <p id="albert-dock-status" role="status">Loading water mask...</p>
+    </section>
+    <aside>
+      <h2>Environmental controls</h2>
+       <label for="albert-dock-rainfall">Rain intensity <output id="albert-dock-rainfall-value">100%</output></label>
+       <input id="albert-dock-rainfall" type="range" min="0" max="100" value="100" />
+       <label for="albert-dock-vapour">Dock vapour <output id="albert-dock-vapour-value">0%</output></label>
+<input id="albert-dock-vapour" type="range" min="0" max="100" value="0" />
+<label for="albert-dock-wind">Wind drift <output id="albert-dock-wind-value">20%</output></label>
+       <input id="albert-dock-wind" type="range" min="-100" max="100" value="20" />
+      <label for="albert-dock-rain">Ripple activity <output id="albert-dock-rain-value">100%</output></label>
+      <input id="albert-dock-rain" type="range" min="0" max="100" value="100" />
+      <div class="weather-controls">
+        <h3>Weather sequence</h3>
+        <button id="albert-dock-weather-toggle" type="button">Start weather sequence</button>
+        <output id="albert-dock-weather-state" aria-live="polite">Manual settings</output>
+        <p>Each weather stage lasts 20 seconds. Changes blend over 10 seconds. Moving any intensity slider returns to manual control.</p>
+      </div>
+      <label class="check"><input id="albert-dock-mask-check" type="checkbox" /> Show water mask (green)</label>
+       <label class="check"><input id="albert-dock-rain-check" type="checkbox" /> Show rain region (blue)</label>
+      <p>Green shows the provisional water mask. Check that the quay, dock walls and bollards remain unmasked. Blue shows the rain region. The initial weather is deliberately visible for review. Vapour and the automatic weather sequence are optional.</p>
+      <p><a href="/scene-lab/royal-albert-dock/?player=1&quality=pi4&debug=1">Fullscreen Pi 4 test</a></p>
+    </aside>
+  </div>
+</main>
+<style>
+.albert-dock-lab{max-width:1450px;margin:auto;padding:24px;color:#e7edf7}.albert-dock-lab h1{font-size:30px;margin:0}.albert-dock-lab p{color:#b6c6d9}.layout{display:grid;grid-template-columns:minmax(0,2fr) minmax(270px,1fr);gap:18px;margin-top:20px}.viewer,aside{background:#152131;border:1px solid #34475c;border-radius:14px;padding:16px}.stage{position:relative;aspect-ratio:1920/1088;overflow:hidden;border-radius:8px;background:#0b1717}.stage img,.stage canvas{position:absolute;inset:0;width:100%;height:100%;display:block}.stage img{object-fit:contain}.stage canvas{pointer-events:none}aside label{display:flex;justify-content:space-between;margin:18px 0 8px}aside input[type=range]{width:100%}.check{justify-content:flex-start;gap:8px}aside a{color:#a8d9ff}.weather-controls{border-top:1px solid #34475c;margin-top:18px;padding-top:12px}.weather-controls h3{margin:0 0 10px;font-size:17px}.weather-controls button{background:#24465d;color:#e7edf7;border:1px solid #6d9bbb;border-radius:7px;padding:9px 12px;cursor:pointer}.weather-controls output{display:block;margin-top:8px;color:#c4e9dc}@media(max-width:850px){.layout{grid-template-columns:1fr}}.albert-dock-player{position:fixed;inset:0;max-width:none;margin:0;padding:0;background:#05090e}.albert-dock-player header,.albert-dock-player aside,.albert-dock-player .viewer>p{display:none}.albert-dock-player .layout,.albert-dock-player .viewer,.albert-dock-player .stage{width:100%;height:100%;margin:0;padding:0;border:0;border-radius:0;display:grid;place-items:center;aspect-ratio:auto}
+.albert-dock-player .stage{width:min(100vw,calc(100dvh * 1920 / 1088));height:auto;aspect-ratio:1920/1088;max-height:100dvh}.albert-dock-player .viewer>p.asset-error{display:block;position:fixed;inset:auto 12px 12px;z-index:2;background:#251414;padding:12px;color:white}.albert-dock-player .stage img{object-fit:contain}
+</style>
+<script>
+import { UllswaterWeatherController } from '../../lib/scene-lab/ullswater-weather-controller';
+const params=new URLSearchParams(location.search);
+const player=params.get('player')==='1';
+const debug=params.get('debug')==='1';
+const stage=document.querySelector<HTMLElement>('#albert-dock-stage')!;
+const canvas=document.querySelector<HTMLCanvasElement>('#albert-dock-weather')!;
+const ctx=canvas.getContext('2d')!;
+const activity=document.querySelector<HTMLInputElement>('#albert-dock-rain')!;
+const rainfall=document.querySelector<HTMLInputElement>('#albert-dock-rainfall')!;
+const rainOutput=document.querySelector<HTMLOutputElement>('#albert-dock-rainfall-value')!;
+const vapourInput=document.querySelector<HTMLInputElement>('#albert-dock-vapour')!;
+const vapourOutput=document.querySelector<HTMLOutputElement>('#albert-dock-vapour-value')!;
+const wind=document.querySelector<HTMLInputElement>('#albert-dock-wind')!;
+const windOutput=document.querySelector<HTMLOutputElement>('#albert-dock-wind-value')!;
+const rainCheck=document.querySelector<HTMLInputElement>('#albert-dock-rain-check')!;
+const output=document.querySelector<HTMLOutputElement>('#albert-dock-rain-value')!;
+const maskCheck=document.querySelector<HTMLInputElement>('#albert-dock-mask-check')!;
+const status=document.querySelector<HTMLElement>('#albert-dock-status')!;
+const weatherButton=document.querySelector<HTMLButtonElement>('#albert-dock-weather-toggle')!;
+const weatherState=document.querySelector<HTMLOutputElement>('#albert-dock-weather-state')!;
+const weatherController=new UllswaterWeatherController();
+function syncWeatherControls(){
+ weatherButton.textContent=weatherController.active?'Stop weather sequence':'Start weather sequence';
+ weatherState.textContent=weatherController.active?weatherController.label.replace('lake','dock'):'Manual settings';
+}
+function stopWeatherOnManualInput(){if(weatherController.active){weatherController.stop();syncWeatherControls();}}
+function toggleWeather(){
+ if(weatherController.active){weatherController.stop();}
+ else{weatherController.start({rain:Number(rainfall.value),ripples:Number(activity.value),vapour:Number(vapourInput.value)});}
+ syncWeatherControls();
+}
+weatherButton.addEventListener('click',toggleWeather);
+for(const slider of [rainfall,activity,vapourInput])slider.addEventListener('input',stopWeatherOnManualInput);
+if(params.get('weather')==='auto')toggleWeather();
+
+if(params.get('mask')==='1')maskCheck.checked=true;
+if(player)document.querySelector('.albert-dock-lab')?.classList.add('albert-dock-player');
+// Conservative polygon hand-traced from the approved 1920 × 1088 master.
+// Pixel coordinates are normalized to prevent drift at different render resolutions.
+const waterPolygon = [[0,674],[202,669],[222,656],[368,656],[389,666],[620,676],[676,692],[822,713],[1010,737],[1190,755],[1380,782],[1464,797],[1390,836],[1260,890],[1090,958],[922,1027],[777,1088],[0,1088]];
+const mask=document.createElement('canvas');
+mask.width=960;mask.height=544;
+const maskCtx=mask.getContext('2d',{willReadFrequently:true})!;
+const layer=document.createElement('canvas');
+const layerCtx=layer.getContext('2d')!;
+let points:{x:number;y:number}[]=[];
+let ready=false;
+const background=stage.querySelector('img')!;
+function setupMask(){
+ if(ready)return;
+ if(background.naturalWidth!==1920||background.naturalHeight!==1088){assetError('Expected the approved 1920 × 1088 master image.');return;}
+ maskCtx.beginPath();waterPolygon.forEach(([x,y],i)=>{if(i===0)maskCtx.moveTo(x/2,y/2);else maskCtx.lineTo(x/2,y/2);});maskCtx.closePath();maskCtx.fillStyle='#fff';maskCtx.fill();
+ const {data}=maskCtx.getImageData(0,0,mask.width,mask.height);
+ const alpha=(x:number,y:number)=>data[(y*mask.width+x)*4+3];
+ for(let y=8;y<mask.height-8;y+=8)for(let x=8;x<mask.width-8;x+=8){if(alpha(x,y)===255&&alpha(x-8,y)===255&&alpha(x+8,y)===255&&alpha(x,y-8)===255&&alpha(x,y+8)===255)points.push({x:x/mask.width,y:y/mask.height});}
+ ready=points.length>0;
+ if(ready && window.parent!==window)window.parent.postMessage({type:'aether:signage:ready'},location.origin);
+ status.textContent=ready?`Water mask ready: ${points.length} eligible ripple positions`:'No usable dock pixels found';
+}
+function assetError(message:string){status.textContent=message;status.classList.add('asset-error');}
+background.addEventListener('load',setupMask,{once:true});
+background.addEventListener('error',()=>assetError('Local master image missing. See the Royal Albert Dock development README.'),{once:true});
+if(background.complete){if(background.naturalWidth)setupMask();else assetError('Local master image missing. See the Royal Albert Dock development README.');}
+function resize(){const r=canvas.getBoundingClientRect();const d=Math.min(devicePixelRatio||1,1.5);const scale=params.get('quality')==='pi4'?Math.min(d,850/Math.max(r.width,1),480/Math.max(r.height,1)):d;canvas.width=Math.max(1,Math.round(r.width*scale));canvas.height=Math.max(1,Math.round(r.height*scale));layer.width=canvas.width;layer.height=canvas.height;}
+const observer=new ResizeObserver(resize);observer.observe(canvas);
+type Ripple={x:number;y:number;age:number;duration:number;size:number;growth:number;perspective:number};
+const ripples:Ripple[]=[];let accumulator=0;let last=0;let frame=0;
+// V6.3: pre-render three irregular, diffuse mist sprites once, not per frame.
+const vapourSprites=Array.from({length:3},(_,variant)=>{
+ const sprite=document.createElement('canvas');sprite.width=128;sprite.height=128;
+ const s=sprite.getContext('2d')!;
+ // Overlapping soft lobes form asymmetric wisps instead of a single ellipse.
+ const lobes=[
+  {x:48,y:83,r:35,a:.18},{x:73,y:64,r:32,a:.15},
+  {x:58,y:43,r:29,a:.13},{x:86,y:88,r:25,a:.11},
+  {x:34,y:61,r:22,a:.10}
+ ];
+ for(let i=0;i<lobes.length;i++){
+  const l=lobes[(i+variant)%lobes.length];
+  const x=l.x+(variant-1)*7+(i%2?5:-5),y=l.y+(variant-1)*4;
+  const g=s.createRadialGradient(x,y,1,x,y,l.r);
+  g.addColorStop(0,`rgba(224,239,236,${l.a})`);
+  g.addColorStop(.42,`rgba(220,236,234,${l.a*.48})`);
+  g.addColorStop(1,'rgba(220,236,234,0)');
+  s.fillStyle=g;s.fillRect(x-l.r,y-l.r,l.r*2,l.r*2);
+ }
+ return sprite;
+});
+type Vapour={x:number;y:number;age:number;life:number;size:number;drift:number;variant:number;phase:number};
+const vapours:Vapour[]=[];let vapourTimer=0;
+const MAX_VAPOUR=params.get('quality')==='pi4'?20:25;
+function spawnVapour(){
+ // Pick water pixels, favouring the central and near shoreline lake.
+ if(!points.length)return;
+ for(let attempt=0;attempt<14;attempt++){
+  const p=points[Math.floor(Math.random()*points.length)];
+  if(p.y<.62||p.y>.89)continue;
+  vapours.push({x:p.x,y:p.y,age:0,life:5+Math.random()*3,size:.052+Math.random()*.045,drift:(Math.random()-.5)*.009,variant:Math.floor(Math.random()*vapourSprites.length),phase:Math.random()*Math.PI*2});
+  return;
+ }
+}
+
+// V6.1: full-scene rain. A future non-white Figma mask can add foreground occlusion.
+const RAIN_BOTTOM=1;
+type Drop={x:number;y:number;speed:number;length:number;opacity:number;threshold:number;depth:number};
+const drops:Drop[]=Array.from({length:380},(_,i)=>({
+ x:Math.random(),y:Math.random()*RAIN_BOTTOM,
+ speed:(i<240?.30:.66)+Math.random()*(i<240?.27:.34),
+ length:(i<240?.010:.021)+Math.random()*(i<240?.010:.015),
+ opacity:(i<240?.12:.23)+Math.random()*.13,
+ threshold:Math.random(),depth:i<240?0:1
+}));
+// V7.1: bounded, debug-only frame diagnostics; no persistent per-frame allocations in normal mode.
+let windowStart=0,frames=0,worst=0,previous=0;
+const frameIntervals:number[]=[];
+const renderDurations:number[]=[];
+let visibleDrops=0;
+// Signage health: counts completed rendering cycles.
+let signageCompletedFrames=0;
+function percentile(values:number[],p:number){
+ if(!values.length)return 0;
+ const sorted=values.slice().sort((a,b)=>a-b);
+ return sorted[Math.min(sorted.length-1,Math.ceil(p*sorted.length)-1)];
+}
+function reportDiagnostics(now:number,w:number,h:number){
+ if(!debug)return;
+ const elapsed=now-windowStart;
+ if(elapsed<5000)return;
+ const mean=renderDurations.reduce((sum,v)=>sum+v,0)/Math.max(1,renderDurations.length);
+ const fps=frames*1000/elapsed;
+ const memory=(performance as Performance & {memory?:{usedJSHeapSize:number}}).memory;
+ const heap=memory?`${(memory.usedJSHeapSize/1048576).toFixed(1)} MB`:'unavailable';
+ if(panel)panel.textContent=`Aether Albert Dock V1.1 diagnostics\nFPS: ${fps.toFixed(1)}\nWorst frame gap: ${Math.round(worst)} ms\nFrame interval p95: ${percentile(frameIntervals,.95).toFixed(1)} ms\nJS draw avg: ${mean.toFixed(2)} ms\nJS draw p95: ${percentile(renderDurations,.95).toFixed(2)} ms\nRain strokes: ${visibleDrops}/${drops.length}\nRipples: ${ripples.length}  Vapour: ${vapours.length}\nWeather: ${weatherController.active?weatherController.label.replace('lake','dock'):'Manual'}\nJS heap: ${heap}\nCanvas: ${w} x ${h}`;
+ windowStart=now;frames=0;worst=0;frameIntervals.length=0;renderDurations.length=0;
+}
+const panel=debug?document.createElement('div'):null;
+if(panel){panel.style.cssText='position:fixed;top:12px;left:12px;z-index:9999;background:#000d;color:#b9fbd0;padding:10px 14px;border-radius:7px;font:13px/1.6 monospace;white-space:pre;pointer-events:none';panel.textContent='Albert Dock FPS: warming up';document.body.appendChild(panel);}
+function draw(now:number){frame=requestAnimationFrame(draw);const renderStart=debug?performance.now():0;const dt=Math.min(.05,(now-(last||now))/1000);last=now;const w=canvas.width,h=canvas.height;ctx.clearRect(0,0,w,h);if(!w||!h)return;
+ if(debug){if(!windowStart)windowStart=now;if(previous){const gap=now-previous;worst=Math.max(worst,gap);frameIntervals.push(gap);}previous=now;frames++;visibleDrops=0;}
+ if(!ready)return;
+  const weatherValues=weatherController.tick(dt);
+  if(weatherValues){
+   rainfall.value=String(Math.round(weatherValues.rain));
+   activity.value=String(Math.round(weatherValues.ripples));
+   vapourInput.value=String(Math.round(weatherValues.vapour));
+   onRain();onActivity();onVapour();
+   weatherState.textContent=weatherController.label.replace('lake','dock');
+  }
+ const rainLevel=Number(rainfall.value)/100;
+ const windLevel=Number(wind.value)/100;
+ // A single clipped drawing pass avoids an additional full-screen rain buffer.
+ ctx.save();ctx.beginPath();ctx.rect(0,0,w,h*RAIN_BOTTOM);ctx.clip();
+ if(rainCheck.checked){
+   ctx.fillStyle='rgba(30,145,235,.30)';ctx.fillRect(0,0,w,h*RAIN_BOTTOM);
+ }else if(rainLevel>0){
+   for(const drop of drops){
+     drop.y+=dt*drop.speed;drop.x+=dt*(.016+windLevel*.085)*drop.speed;
+     if(drop.y>RAIN_BOTTOM+.03){drop.y=-drop.length;drop.x=Math.random();drop.threshold=Math.random();}
+     if(drop.x>1.04)drop.x=-.02;if(drop.x<-.04)drop.x=1.02;
+     if(drop.threshold>rainLevel)continue;
+     ctx.beginPath();ctx.moveTo(drop.x*w,drop.y*h);
+     ctx.lineTo((drop.x+windLevel*drop.length*.55)*w,(drop.y+drop.length)*h);
+     ctx.strokeStyle=`rgba(219,238,250,${drop.opacity*(.65+.70*rainLevel)})`;
+     ctx.lineWidth=drop.depth?Math.max(1.1,w/850):Math.max(.7,w/1250);
+     ctx.stroke();
+     if(debug)visibleDrops++;
+   }
+ }
+ ctx.restore();
+ layerCtx.clearRect(0,0,w,h);
+ if(maskCheck.checked){layerCtx.fillStyle='#29ee85';layerCtx.fillRect(0,0,w,h);layerCtx.globalCompositeOperation='destination-in';layerCtx.drawImage(mask,0,0,w,h);layerCtx.globalCompositeOperation='source-over';ctx.globalAlpha=.45;ctx.drawImage(layer,0,0);ctx.globalAlpha=1;return;}
+ const intensity=Number(activity.value)/100;
+ accumulator+=dt*intensity*28;
+ while(accumulator>=1){accumulator-=1;const p=points[Math.floor(Math.random()*points.length)];const depth=Math.max(0,Math.min(1,(p.y-.59)/.41));
+   const perspective=.30+1.55*Math.pow(depth,1.35);
+   ripples.push({x:p.x,y:p.y,age:0,duration:.55+Math.random()*.6,size:(.006+Math.random()*.009)*perspective,growth:.011*perspective,perspective});}
+ for(let i=ripples.length-1;i>=0;i--){const r=ripples[i];r.age+=dt;if(r.age>=r.duration){ripples.splice(i,1);continue;}const progress=r.age/r.duration,rx=(r.size+progress*r.growth)*w,ry=rx*.28;layerCtx.beginPath();layerCtx.ellipse(r.x*w,r.y*h,rx,ry,0,0,Math.PI*2);layerCtx.strokeStyle=`rgba(222,242,246,${(1-progress)*.85*intensity*(.55+.45*Math.min(1,r.perspective))})`;layerCtx.lineWidth=Math.max(.38,(w/1100)*(.45+.55*Math.min(1.5,r.perspective)));layerCtx.stroke();}
+ layerCtx.save();layerCtx.globalCompositeOperation='destination-in';layerCtx.drawImage(mask,0,0,w,h);layerCtx.restore();ctx.drawImage(layer,0,0);
+ // Vapour is rendered after the masked ripple layer, directly on the main canvas.
+ const vapourLevel=Number(vapourInput.value)/100;
+ if(vapourLevel>0){
+  vapourTimer+=dt*vapourLevel*5;
+  while(vapourTimer>=1&&vapours.length<MAX_VAPOUR){vapourTimer--;spawnVapour();}
+  vapourTimer=Math.min(vapourTimer,1);
+ }else{vapourTimer=0;}
+ for(let i=vapours.length-1;i>=0;i--){
+  const v=vapours[i];v.age+=dt;
+  if(v.age>=v.life){vapours.splice(i,1);continue;}
+  if(vapourLevel<=0)continue;
+  const t=v.age/v.life;
+  const fade=Math.pow(Math.sin(Math.PI*t),1.25);
+  const alpha=fade*vapourLevel*.75;
+  const size=v.size*w*(.85+t*.75);
+  const x=(v.x+v.drift*v.age+windLevel*v.age*.004+Math.sin(v.phase+v.age*.7)*.003)*w;
+  const y=(v.y-v.age*(.014+.006*t))*h;
+  ctx.globalAlpha=alpha;
+  ctx.drawImage(vapourSprites[v.variant],x-size*.5,y-size*.72,size,size*1.05);
+ }
+ ctx.globalAlpha=1;
+ signageCompletedFrames++;
+ if(debug){renderDurations.push(performance.now()-renderStart);reportDiagnostics(now,w,h);}
+}
+const onActivity=()=>output.textContent=`${activity.value}%`;
+const onRain=()=>rainOutput.textContent=`${rainfall.value}%`;
+const onWind=()=>windOutput.textContent=`${wind.value}%`;
+const onVapour=()=>vapourOutput.textContent=`${vapourInput.value}%`;
+activity.addEventListener('input',onActivity);rainfall.addEventListener('input',onRain);wind.addEventListener('input',onWind);vapourInput.addEventListener('input',onVapour);onActivity();onRain();onWind();onVapour();
+frame=requestAnimationFrame(draw);
+function onSignageMessage(event: MessageEvent) {
+  if (
+    window.parent === window ||
+    event.source !== window.parent ||
+    event.origin !== location.origin
+  ) return;
+
+  if (event.data?.type === 'aether:signage:ping') {
+    const requestId = event.data.requestId;
+
+    if (
+      typeof requestId === 'string' &&
+      requestId.length > 0 &&
+      requestId.length <= 128
+    ) {
+      window.parent.postMessage(
+        { type: 'aether:signage:pong', requestId, completedFrames: signageCompletedFrames },
+        location.origin
+      );
+    }
+
+    return;
+  }
+
+  if (event.data?.type !== 'aether:signage:state') return;
+
+  const state = event.data.state;
+
+  if (!state || typeof state !== 'object' || Array.isArray(state)) return;
+
+  const controls = [
+    ['rain', rainfall],
+    ['ripples', activity],
+    ['vapour', vapourInput]
+  ] as const;
+
+  const updates: Array<[HTMLInputElement, number]> = [];
+
+  for (const [key, input] of controls) {
+    const value = state[key];
+
+    if (value === undefined) continue;
+
+    if (
+      typeof value !== 'number' ||
+      !Number.isFinite(value) ||
+      value < 0 ||
+      value > 100
+    ) return;
+
+    updates.push([input, value]);
+  }
+
+  if (updates.length === 0) return;
+
+  if (weatherController.active) {
+    weatherController.stop();
+    syncWeatherControls();
+  }
+
+  for (const [input, value] of updates) {
+    input.value = String(value);
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+  }
+
+  const requestId = event.data.requestId;
+
+  if (typeof requestId === 'string' && requestId.length > 0 && requestId.length <= 128) {
+    window.parent.postMessage(
+      { type: 'aether:signage:applied', requestId },
+      location.origin
+    );
+  }
+}
+
+window.addEventListener('message', onSignageMessage);
+
+
+const cleanup=()=>{window.removeEventListener('message',onSignageMessage);weatherButton.removeEventListener('click',toggleWeather);for(const slider of [rainfall,activity,vapourInput])slider.removeEventListener('input',stopWeatherOnManualInput);cancelAnimationFrame(frame);observer.disconnect();activity.removeEventListener('input',onActivity);rainfall.removeEventListener('input',onRain);wind.removeEventListener('input',onWind);vapourInput.removeEventListener('input',onVapour);panel?.remove();};
+window.addEventListener('pagehide',cleanup,{once:true});
+document.addEventListener('astro:before-swap',cleanup,{once:true});
+</script>
