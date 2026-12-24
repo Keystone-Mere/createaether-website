@@ -2,7 +2,7 @@
 // Query parameters are applied client-side in static builds.
 ---
 <main class="albert-dock-lab">
-  <header><h1>Royal Albert Dock</h1><p>Research scene V1.2 · atmospheric lighting, weather and masked dock ripples</p></header>
+  <header><h1>Royal Albert Dock</h1><p>Research scene V1.3 · atmospheric and architectural lighting</p></header>
   <div class="layout">
     <section class="viewer">
       <div class="stage" id="albert-dock-stage">
@@ -26,23 +26,26 @@
       <input id="albert-dock-time" type="range" min="0" max="100" value="0" />
       <label for="albert-dock-cloud">Additional overcast <output id="albert-dock-cloud-value">0%</output></label>
       <input id="albert-dock-cloud" type="range" min="0" max="100" value="0" />
+      <label for="albert-dock-lights">Architectural lighting <output id="albert-dock-lights-value">0 active</output></label>
+      <input id="albert-dock-lights" type="range" min="0" max="100" value="100" />
       <div class="weather-controls">
         <h3>Weather sequence</h3>
         <button id="albert-dock-weather-toggle" type="button">Start weather sequence</button>
         <output id="albert-dock-weather-state" aria-live="polite">Manual settings</output>
         <p>Each weather stage lasts 20 seconds. Changes blend over 10 seconds. Moving any intensity slider returns to manual control.</p>
       </div>
+      <label class="check"><input id="albert-dock-light-check" type="checkbox" /> Show light positions (amber)</label>
       <label class="check"><input id="albert-dock-sky-check" type="checkbox" /> Show sky mask (amber)</label>
       <label class="check"><input id="albert-dock-mask-check" type="checkbox" /> Show water mask (green)</label>
        <label class="check"><input id="albert-dock-rain-check" type="checkbox" /> Show rain region (blue)</label>
-      <p>Green shows the provisional water mask. Check that the quay, dock walls and bollards remain unmasked. Blue shows the rain region. Amber shows a conservative sky mask. Rain automatically increases overcast shading; the extra overcast control works independently. Time of day is artistic lighting, not a local clock. Window lights and moving clouds are not implemented yet.</p>
+      <p>Green shows the provisional water mask. Check that the quay, dock walls and bollards remain unmasked. Blue shows the rain region. Amber shows a conservative sky mask. Rain automatically increases overcast shading; the extra overcast control works independently. Time of day is artistic lighting, not a local clock. Window and streetlamp illumination is a simulated first pass, activated as darkness increases. Moving clouds and light reflections are not implemented yet.</p>
       <p><a href="/scene-lab/royal-albert-dock/?player=1&quality=pi4&debug=1">Fullscreen Pi 4 test</a></p>
     </aside>
   </div>
 </main>
 <style>
 .albert-dock-lab{max-width:1450px;margin:auto;padding:24px;color:#e7edf7}.albert-dock-lab h1{font-size:30px;margin:0}.albert-dock-lab p{color:#b6c6d9}.layout{display:grid;grid-template-columns:minmax(0,2fr) minmax(270px,1fr);gap:18px;margin-top:20px}.viewer{align-self:start;min-width:0}.viewer,aside{background:#152131;border:1px solid #34475c;border-radius:14px;padding:16px}.stage{position:relative;aspect-ratio:1920/1088;overflow:hidden;border-radius:8px;background:#0b1717}.stage img,.stage canvas{position:absolute;inset:0;width:100%;height:100%;display:block}.stage img{object-fit:contain}.stage canvas{pointer-events:none}aside label{display:flex;gap:8px;justify-content:space-between;margin:18px 0 8px}aside input[type=range]{width:100%}aside label.check{justify-content:flex-start;gap:8px}aside a{color:#a8d9ff}.weather-controls{border-top:1px solid #34475c;margin-top:18px;padding-top:12px}.weather-controls h3{margin:0 0 10px;font-size:17px}.weather-controls button{background:#24465d;color:#e7edf7;border:1px solid #6d9bbb;border-radius:7px;padding:9px 12px;cursor:pointer}.weather-controls output{display:block;margin-top:8px;color:#c4e9dc}@media(max-width:850px){.layout{grid-template-columns:1fr}}.albert-dock-player{position:fixed;inset:0;max-width:none;margin:0;padding:0;background:#05090e}.albert-dock-player header,.albert-dock-player aside,.albert-dock-player .viewer>p{display:none}.albert-dock-player .layout,.albert-dock-player .viewer{width:100%;height:100%;min-width:0;min-height:0;margin:0;padding:0;border:0;border-radius:0;display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1fr);gap:0;place-items:center;background:#05090e;overflow:hidden}.albert-dock-player .viewer{align-self:stretch}.albert-dock-player .stage{border-radius:0}
-.albert-dock-player .stage{width:min(100vw,calc(100dvh * 1920 / 1088));height:auto;aspect-ratio:1920/1088;max-height:100dvh}.albert-dock-player .viewer>p.asset-error{display:block;position:fixed;inset:auto 12px 12px;z-index:2;background:#251414;padding:12px;color:white}.albert-dock-player .stage img{object-fit:contain}
+.albert-dock-player .stage{position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);width:min(100vw,176.470588dvh);height:auto;aspect-ratio:1920/1088;max-height:100dvh}.albert-dock-player .viewer>p.asset-error{display:block;position:fixed;inset:auto 12px 12px;z-index:2;background:#251414;padding:12px;color:white}.albert-dock-player .stage img{object-fit:contain}
 </style>
 <script>
 import { UllswaterWeatherController } from '../../lib/scene-lab/ullswater-weather-controller';
@@ -59,9 +62,14 @@ const timeOutput=document.querySelector<HTMLOutputElement>('#albert-dock-time-va
 const cloudInput=document.querySelector<HTMLInputElement>('#albert-dock-cloud')!;
 const cloudOutput=document.querySelector<HTMLOutputElement>('#albert-dock-cloud-value')!;
 const skyCheck=document.querySelector<HTMLInputElement>('#albert-dock-sky-check')!;
+const lightsInput=document.querySelector<HTMLInputElement>('#albert-dock-lights')!;
+const lightsOutput=document.querySelector<HTMLOutputElement>('#albert-dock-lights-value')!;
+const lightCheck=document.querySelector<HTMLInputElement>('#albert-dock-light-check')!;
+let activeLights=0;
 let toneKey='';
 function setFromQuery(input:HTMLInputElement,key:string){const raw=params.get(key);if(raw!==null&&raw.trim()!==''){const n=Number(raw);if(Number.isFinite(n))input.value=String(Math.round(Math.max(0,Math.min(100,n))));}}
-setFromQuery(timeInput,'time');setFromQuery(cloudInput,'cloud');
+setFromQuery(timeInput,'time');setFromQuery(cloudInput,'cloud');setFromQuery(lightsInput,'lights');
+if(params.get('lightMask')==='1')lightCheck.checked=true;
 if(params.get('skyMask')==='1')skyCheck.checked=true;
 const activity=document.querySelector<HTMLInputElement>('#albert-dock-rain')!;
 const rainfall=document.querySelector<HTMLInputElement>('#albert-dock-rainfall')!;
@@ -104,32 +112,96 @@ function tracePolygon(context:CanvasRenderingContext2D,polygon:number[][],w:numb
  context.beginPath();polygon.forEach(([x,y],i)=>{if(i===0)context.moveTo(x*w/1920,y*h/1088);else context.lineTo(x*w/1920,y*h/1088);});context.closePath();
 }
 const clamp=(v:number)=>Math.max(0,Math.min(1,v));
+// Interior-only, inset window panes measured on the approved 1920 x 1088 master.
+// Positions deliberately avoid brickwork, signage and stationary vehicles.
+// Thresholds model different occupancy groups without random flicker.
+type WindowLight={x:number;y:number;w:number;h:number;threshold:number;warm:boolean};
+const windowLights:WindowLight[]=[
+ {x:1553,y:370,w:9,h:22,threshold:.57,warm:true},
+ {x:1601,y:377,w:9,h:20,threshold:.48,warm:true},
+ {x:1687,y:386,w:9,h:22,threshold:.66,warm:false},
+ {x:1767,y:396,w:10,h:20,threshold:.54,warm:true},
+ {x:1553,y:418,w:9,h:25,threshold:.42,warm:true},
+ {x:1647,y:427,w:10,h:24,threshold:.47,warm:false},
+ {x:1725,y:436,w:9,h:25,threshold:.64,warm:true},
+ {x:1601,y:471,w:9,h:26,threshold:.52,warm:true},
+ {x:1688,y:480,w:9,h:25,threshold:.50,warm:true},
+ {x:1767,y:489,w:9,h:24,threshold:.71,warm:false},
+ {x:1554,y:532,w:8,h:20,threshold:.56,warm:false},
+ {x:1648,y:537,w:8,h:21,threshold:.45,warm:true},
+ {x:1725,y:543,w:9,h:22,threshold:.60,warm:true},
+ {x:1184,y:413,w:8,h:19,threshold:.58,warm:true},
+ {x:1288,y:393,w:8,h:20,threshold:.45,warm:false},
+ {x:1415,y:371,w:11,h:23,threshold:.48,warm:true},
+ {x:1184,y:451,w:9,h:20,threshold:.55,warm:true},
+ {x:1288,y:435,w:9,h:23,threshold:.64,warm:true},
+ {x:1415,y:414,w:11,h:25,threshold:.49,warm:false},
+ {x:1184,y:495,w:8,h:20,threshold:.72,warm:true},
+ {x:1416,y:468,w:10,h:26,threshold:.52,warm:true},
+ {x:1288,y:535,w:8,h:20,threshold:.68,warm:true},
+ {x:1031,y:451,w:8,h:15,threshold:.57,warm:false},
+ {x:1074,y:452,w:12,h:16,threshold:.48,warm:true},
+ {x:1031,y:481,w:8,h:20,threshold:.63,warm:true},
+ {x:1074,y:484,w:12,h:16,threshold:.69,warm:true},
+ {x:1030,y:519,w:8,h:24,threshold:.56,warm:true}
+];
+const lamps=[{x:1154,y:586,r:4},{x:1483,y:578,r:5},{x:1535,y:578,r:4}];
+const smoothstep=(a:number,b:number,t:number)=>{const p=clamp((t-a)/(b-a));return p*p*(3-2*p);};
+function drawArchitecture(w:number,h:number,time:number,intensity:number,inspect:boolean){
+ activeLights=0;
+ const sx=w/1920,sy=h/1088;
+ for(const pane of windowLights){
+  const alpha=smoothstep(pane.threshold,pane.threshold+.24,time)*intensity;
+  if(alpha>.015)activeLights++;
+  if(alpha<=.015&&!inspect)continue;
+  const x=pane.x*sx,y=pane.y*sy,pw=pane.w*sx,ph=pane.h*sy;
+  if(inspect){toneCtx.fillStyle='rgba(255,185,48,.9)';toneCtx.fillRect(x,y,pw,ph);continue;}
+  const glass=toneCtx.createLinearGradient(x,y,x,y+ph);
+  glass.addColorStop(0,pane.warm?`rgba(255,204,126,${alpha*.78})`:`rgba(204,224,235,${alpha*.58})`);
+  glass.addColorStop(.55,pane.warm?`rgba(255,184,97,${alpha*.59})`:`rgba(178,201,219,${alpha*.48})`);
+  glass.addColorStop(1,`rgba(152,109,67,${alpha*.40})`);
+  toneCtx.fillStyle=glass;toneCtx.fillRect(x,y,pw,ph);
+  // A subtle mullion keeps a lit window from becoming a flat rectangular sticker.
+  toneCtx.fillStyle=`rgba(34,29,24,${alpha*.35})`;toneCtx.fillRect(x+pw*.53,y,pw*.12,ph);
+ }
+ const lampAlpha=smoothstep(.35,.62,time)*intensity;
+ for(const lamp of lamps){
+  if(lampAlpha>.015)activeLights++;
+  if(lampAlpha<=.015&&!inspect)continue;
+  const x=lamp.x*sx,y=lamp.y*sy,r=lamp.r*sx;
+  if(inspect){toneCtx.fillStyle='#ffb930';toneCtx.fillRect(x-r,y-r,r*2,r*2);continue;}
+  const glow=toneCtx.createRadialGradient(x,y,0,x,y,Math.max(r*4.5,1));
+  glow.addColorStop(0,`rgba(255,224,162,${lampAlpha*.77})`);
+  glow.addColorStop(.24,`rgba(255,194,100,${lampAlpha*.38})`);
+  glow.addColorStop(1,'rgba(255,184,80,0)');
+  toneCtx.fillStyle=glow;toneCtx.fillRect(x-r*4.5,y-r*4.5,r*9,r*9);
+ }
+ lightsOutput.textContent=`${activeLights} active`;
+}
 function updateTone(rain:number){
- const time=Number(timeInput.value)/100,cloud=Number(cloudInput.value)/100;
+ const time=Number(timeInput.value)/100,cloud=Number(cloudInput.value)/100,lights=Number(lightsInput.value)/100;
  const overcast=Math.max(cloud,rain*.78);
- const key=[toneCanvas.width,toneCanvas.height,Math.round(time*100),Math.round(cloud*100),Math.round(overcast*100),skyCheck.checked].join(':');
+ const key=[toneCanvas.width,toneCanvas.height,Math.round(time*100),Math.round(cloud*100),Math.round(overcast*100),Math.round(lights*100),skyCheck.checked,lightCheck.checked].join(':');
  if(key===toneKey)return;
  toneKey=key;
  const w=toneCanvas.width,h=toneCanvas.height;
  if(!w||!h)return;
  toneCtx.clearRect(0,0,w,h);
  const twilight=Math.sin(Math.PI*time),night=Math.pow(time,1.65);
- // Low-resolution static canvas: only redraw when quantized inputs change.
- toneCtx.fillStyle=`rgba(19,31,48,${clamp(night*.76+overcast*.21)})`;
+ // Tone is cached; smooth upper-sky gradient fades out *above* the skyline.
+ // Do not use the provisional skyline polygon in normal rendering, avoiding the visible contour.
+ toneCtx.fillStyle=`rgba(13,25,43,${clamp(night*.81+overcast*.21)})`;
  toneCtx.fillRect(0,0,w,h);
- // Warm mid-transition light is suppressed during overcast conditions.
- const warmth=twilight*(1-overcast)*.13;
+ const warmth=twilight*(1-overcast)*.17;
  toneCtx.fillStyle=`rgba(226,150,81,${warmth})`;toneCtx.fillRect(0,0,w,h);
- toneCtx.save();tracePolygon(toneCtx,skyPolygon,w,h);toneCtx.clip();
- const sky=toneCtx.createLinearGradient(0,0,0,h*.55);
- sky.addColorStop(0,`rgba(26,42,68,${clamp(night*.64+overcast*.48)})`);
- sky.addColorStop(.55,`rgba(104,117,132,${clamp(night*.23+overcast*.27)})`);
- sky.addColorStop(1,'rgba(104,117,132,0)');
- toneCtx.fillStyle=sky;toneCtx.fillRect(0,0,w,h);
- if(skyCheck.checked){toneCtx.fillStyle='rgba(255,182,57,.48)';toneCtx.fillRect(0,0,w,h);}
- toneCtx.restore();
- toneCtx.save();tracePolygon(toneCtx,waterPolygon,w,h);toneCtx.clip();
- toneCtx.fillStyle=`rgba(20,45,63,${clamp(night*.28+overcast*.12)})`;toneCtx.fillRect(0,0,w,h);toneCtx.restore();
+ const sky=toneCtx.createLinearGradient(0,0,0,h*.31);
+ sky.addColorStop(0,`rgba(22,41,71,${clamp(night*.65+overcast*.45)})`);
+ sky.addColorStop(.60,`rgba(85,103,129,${clamp(night*.24+overcast*.15)})`);
+ sky.addColorStop(1,'rgba(85,103,129,0)');
+ toneCtx.fillStyle=sky;toneCtx.fillRect(0,0,w,h*.31);
+ if(skyCheck.checked){toneCtx.save();tracePolygon(toneCtx,skyPolygon,w,h);toneCtx.clip();toneCtx.fillStyle='rgba(255,182,57,.48)';toneCtx.fillRect(0,0,w,h);toneCtx.restore();}
+ // A water-specific tint is deferred until its edge mask is approved.
+ drawArchitecture(w,h,time,lights,lightCheck.checked);
  timeOutput.textContent=time<.2?'Daylight':time<.7?'Dusk':'Night';
  cloudOutput.textContent=`${Math.round(cloud*100)}%`;
 }
@@ -226,7 +298,7 @@ function reportDiagnostics(now:number,w:number,h:number){
  const fps=frames*1000/elapsed;
  const memory=(performance as Performance & {memory?:{usedJSHeapSize:number}}).memory;
  const heap=memory?`${(memory.usedJSHeapSize/1048576).toFixed(1)} MB`:'unavailable';
- if(panel)panel.textContent=`Aether Albert Dock V1.2 diagnostics\nFPS: ${fps.toFixed(1)}\nWorst frame gap: ${Math.round(worst)} ms\nFrame interval p95: ${percentile(frameIntervals,.95).toFixed(1)} ms\nJS draw avg: ${mean.toFixed(2)} ms\nJS draw p95: ${percentile(renderDurations,.95).toFixed(2)} ms\nRain strokes: ${visibleDrops}/${drops.length}\nRipples: ${ripples.length}  Vapour: ${vapours.length}\nWeather: ${weatherController.active?weatherController.label.replace('lake','dock'):'Manual'}\nTime: ${timeInput.value}%  Overcast: ${Math.round(Math.max(Number(cloudInput.value),Number(rainfall.value)*.78))}%\nJS heap: ${heap}\nCanvas: ${w} x ${h}`;
+ if(panel)panel.textContent=`Aether Albert Dock V1.3 diagnostics\nFPS: ${fps.toFixed(1)}\nWorst frame gap: ${Math.round(worst)} ms\nFrame interval p95: ${percentile(frameIntervals,.95).toFixed(1)} ms\nJS draw avg: ${mean.toFixed(2)} ms\nJS draw p95: ${percentile(renderDurations,.95).toFixed(2)} ms\nRain strokes: ${visibleDrops}/${drops.length}\nRipples: ${ripples.length}  Vapour: ${vapours.length}\nWeather: ${weatherController.active?weatherController.label.replace('lake','dock'):'Manual'}\nTime: ${timeInput.value}%  Overcast: ${Math.round(Math.max(Number(cloudInput.value),Number(rainfall.value)*.78))}%\nArchitectural lights: ${activeLights}/${windowLights.length+lamps.length}\nJS heap: ${heap}\nCanvas: ${w} x ${h}`;
  windowStart=now;frames=0;worst=0;frameIntervals.length=0;renderDurations.length=0;
 }
 const panel=debug?document.createElement('div'):null;
@@ -338,7 +410,8 @@ function onSignageMessage(event: MessageEvent) {
     ['ripples', activity],
     ['vapour', vapourInput],
     ['time', timeInput],
-    ['cloud', cloudInput]
+    ['cloud', cloudInput],
+    ['lights', lightsInput]
   ] as const;
 
   const updates: Array<[HTMLInputElement, number]> = [];
