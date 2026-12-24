@@ -10,7 +10,7 @@ class Context {
 }
 class Element {constructor(value=''){this.value=value;this.style={};this.classList={add(){}};this.handlers={};this.width=960;this.height=544;this.complete=true;this.naturalWidth=1920;this.naturalHeight=1088;this.ctx=new Context();} addEventListener(k,fn){this.handlers[k]=fn;} removeEventListener(){} appendChild(){} remove(){} getContext(){return this.ctx;} querySelector(){return img;} getBoundingClientRect(){return {width:1280,height:725};}}
 const img=new Element(), nodes=new Map();
-function get(key){if(!nodes.has(key))nodes.set(key,new Element(key.endsWith('rain')||key.endsWith('rainfall')?'100':key.endsWith('wind')?'20':'0'));return nodes.get(key);}
+function get(key){if(!nodes.has(key))nodes.set(key,new Element(key.endsWith('rain')||key.endsWith('rainfall')||key.endsWith('lights')?'100':key.endsWith('wind')?'20':'0'));return nodes.get(key);}
 globalThis.document={querySelector:get,createElement:()=>new Element(),body:new Element(),addEventListener(){}};
 globalThis.window=globalThis;window.parent=window;window.addEventListener=()=>{};window.removeEventListener=()=>{};
 globalThis.location={search:'?quality=pi4&debug=1',origin:'http://localhost'};
@@ -30,8 +30,15 @@ console.log(get('#albert-dock-status').textContent, {strokes,ellipses,width:get(
 
 // V1.2: static lighting layer should only redraw on changes, not every particle frame.
 const tone=get('#albert-dock-tone');assert.equal(tone.width,847);assert.equal(tone.height,480);
-assert(tone.ctx.fills>0);const cached=tone.ctx.fills;raf(361*1000/60);assert.equal(tone.ctx.fills,cached);
-get('#albert-dock-time').value='100';raf(362*1000/60);assert(tone.ctx.fills>cached);assert.equal(get('#albert-dock-time-value').textContent,'Night');
+assert(tone.ctx.fills>0);assert.equal(get('#albert-dock-lights-value').textContent,'0 active');const cached=tone.ctx.fills;raf(361*1000/60);assert.equal(tone.ctx.fills,cached);
+get('#albert-dock-time').value='100';raf(362*1000/60);assert(tone.ctx.fills>cached);assert.equal(get('#albert-dock-time-value').textContent,'Night');assert.equal(get('#albert-dock-lights-value').textContent,'30 active');
 get('#albert-dock-cloud').value='25';raf(363*1000/60);assert.equal(get('#albert-dock-cloud-value').textContent,'25%');
 const beforeMask=tone.ctx.fills;get('#albert-dock-sky-check').checked=true;raf(364*1000/60);assert(tone.ctx.fills>beforeMask);
 console.log('V1.2 tone cache, time-of-day, cloud and sky-mask controls passed');
+
+// V1.3: lighting is deterministic and has an independent intensity override.
+get('#albert-dock-lights').value='0';raf(365*1000/60);assert.equal(get('#albert-dock-lights-value').textContent,'0 active');
+get('#albert-dock-lights').value='100';get('#albert-dock-time').value='50';raf(366*1000/60);const duskCount=parseInt(get('#albert-dock-lights-value').textContent,10);assert(duskCount>0&&duskCount<30);
+const duskCache=tone.ctx.fills;raf(367*1000/60);assert.equal(tone.ctx.fills,duskCache);
+const beforeLightMask=tone.ctx.fills;get('#albert-dock-light-check').checked=true;raf(368*1000/60);assert(tone.ctx.fills>beforeLightMask);
+console.log('V1.3 lighting: daylight off, partial dusk, 30 night fixtures, independent override and cached map passed', {duskCount});
