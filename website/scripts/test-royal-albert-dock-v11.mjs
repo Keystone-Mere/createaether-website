@@ -1,0 +1,29 @@
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { stripTypeScriptTypes } from 'node:module';
+// Mock-canvas smoke test; not a real browser or a performance benchmark.
+let raf, strokes=0, ellipses=0;
+class Context {
+  constructor(){this.poly=[];}
+  beginPath(){this.poly=[];} moveTo(x,y){this.poly.push([x,y]);} lineTo(x,y){this.poly.push([x,y]);} closePath(){} fill(){} clearRect(){} fillRect(){} drawImage(){} rect(){} clip(){} save(){} restore(){} stroke(){strokes++;} ellipse(){ellipses++;} createRadialGradient(){return {addColorStop(){}};}
+  getImageData(_x,_y,w,h){const data=new Uint8ClampedArray(w*h*4);for(let y=0;y<h;y++)for(let x=0;x<w;x++){let inside=false;for(let i=0,j=this.poly.length-1;i<this.poly.length;j=i++){const [a,b]=this.poly[i],[c,d]=this.poly[j];if((b>y)!=(d>y)&&x<(c-a)*(y-b)/(d-b)+a)inside=!inside;}if(inside)data[(y*w+x)*4+3]=255;}return {data};}
+}
+class Element {constructor(value=''){this.value=value;this.style={};this.classList={add(){}};this.handlers={};this.width=960;this.height=544;this.complete=true;this.naturalWidth=1920;this.naturalHeight=1088;this.ctx=new Context();} addEventListener(k,fn){this.handlers[k]=fn;} removeEventListener(){} appendChild(){} remove(){} getContext(){return this.ctx;} querySelector(){return img;} getBoundingClientRect(){return {width:1280,height:725};}}
+const img=new Element(), nodes=new Map();
+function get(key){if(!nodes.has(key))nodes.set(key,new Element(key.endsWith('rain')||key.endsWith('rainfall')?'100':key.endsWith('wind')?'20':'0'));return nodes.get(key);}
+globalThis.document={querySelector:get,createElement:()=>new Element(),body:new Element(),addEventListener(){}};
+globalThis.window=globalThis;window.parent=window;window.addEventListener=()=>{};window.removeEventListener=()=>{};
+globalThis.location={search:'?quality=pi4&debug=1',origin:'http://localhost'};
+globalThis.devicePixelRatio=1;
+globalThis.ResizeObserver=class{constructor(fn){this.fn=fn;}observe(){this.fn();}disconnect(){}};
+globalThis.requestAnimationFrame=fn=>{raf=fn;return 1;};globalThis.cancelAnimationFrame=()=>{};
+const component=readFileSync(new URL('../src/components/scene-lab/RoyalAlbertDock.astro',import.meta.url),'utf8');
+const controller=readFileSync(new URL('../src/lib/scene-lab/ullswater-weather-controller.ts',import.meta.url),'utf8');
+const source=component.split('<script>')[1].split('</script>')[0].replace(/^\s*import[^\n]+/,'');
+const js=stripTypeScriptTypes(controller+'\n'+source,{mode:'transform'});
+await import('data:text/javascript;base64,'+Buffer.from(js).toString('base64'));
+assert.match(get('#albert-dock-status').textContent,/Water mask ready: [1-9][0-9]* eligible/);
+assert.equal(get('#albert-dock-weather').width,847);
+for(let i=1;i<=360;i++)raf(i*1000/60);
+assert(strokes>1000);assert(ellipses>100);
+console.log(get('#albert-dock-status').textContent, {strokes,ellipses,width:get('#albert-dock-weather').width,height:get('#albert-dock-weather').height});
