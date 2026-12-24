@@ -4,8 +4,8 @@ import { stripTypeScriptTypes } from 'node:module';
 // Mock-canvas smoke test; not a real browser or a performance benchmark.
 let raf, strokes=0, ellipses=0;
 class Context {
-  constructor(){this.poly=[];}
-  beginPath(){this.poly=[];} moveTo(x,y){this.poly.push([x,y]);} lineTo(x,y){this.poly.push([x,y]);} closePath(){} fill(){} clearRect(){} fillRect(){} drawImage(){} rect(){} clip(){} save(){} restore(){} stroke(){strokes++;} ellipse(){ellipses++;} createRadialGradient(){return {addColorStop(){}};}
+  constructor(){this.poly=[];this.fills=0;}
+  beginPath(){this.poly=[];} moveTo(x,y){this.poly.push([x,y]);} lineTo(x,y){this.poly.push([x,y]);} closePath(){} fill(){} clearRect(){} fillRect(){this.fills++;} drawImage(){} rect(){} clip(){} save(){} restore(){} stroke(){strokes++;} ellipse(){ellipses++;} createRadialGradient(){return {addColorStop(){}};} createLinearGradient(){return {addColorStop(){}};}
   getImageData(_x,_y,w,h){const data=new Uint8ClampedArray(w*h*4);for(let y=0;y<h;y++)for(let x=0;x<w;x++){let inside=false;for(let i=0,j=this.poly.length-1;i<this.poly.length;j=i++){const [a,b]=this.poly[i],[c,d]=this.poly[j];if((b>y)!=(d>y)&&x<(c-a)*(y-b)/(d-b)+a)inside=!inside;}if(inside)data[(y*w+x)*4+3]=255;}return {data};}
 }
 class Element {constructor(value=''){this.value=value;this.style={};this.classList={add(){}};this.handlers={};this.width=960;this.height=544;this.complete=true;this.naturalWidth=1920;this.naturalHeight=1088;this.ctx=new Context();} addEventListener(k,fn){this.handlers[k]=fn;} removeEventListener(){} appendChild(){} remove(){} getContext(){return this.ctx;} querySelector(){return img;} getBoundingClientRect(){return {width:1280,height:725};}}
@@ -27,3 +27,11 @@ assert.equal(get('#albert-dock-weather').width,847);
 for(let i=1;i<=360;i++)raf(i*1000/60);
 assert(strokes>1000);assert(ellipses>100);
 console.log(get('#albert-dock-status').textContent, {strokes,ellipses,width:get('#albert-dock-weather').width,height:get('#albert-dock-weather').height});
+
+// V1.2: static lighting layer should only redraw on changes, not every particle frame.
+const tone=get('#albert-dock-tone');assert.equal(tone.width,847);assert.equal(tone.height,480);
+assert(tone.ctx.fills>0);const cached=tone.ctx.fills;raf(361*1000/60);assert.equal(tone.ctx.fills,cached);
+get('#albert-dock-time').value='100';raf(362*1000/60);assert(tone.ctx.fills>cached);assert.equal(get('#albert-dock-time-value').textContent,'Night');
+get('#albert-dock-cloud').value='25';raf(363*1000/60);assert.equal(get('#albert-dock-cloud-value').textContent,'25%');
+const beforeMask=tone.ctx.fills;get('#albert-dock-sky-check').checked=true;raf(364*1000/60);assert(tone.ctx.fills>beforeMask);
+console.log('V1.2 tone cache, time-of-day, cloud and sky-mask controls passed');
