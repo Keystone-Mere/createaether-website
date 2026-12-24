@@ -3,7 +3,7 @@ import CommercialLayout from '../components/commercial/CommercialLayout.astro';
 import { markets } from '../lib/commercial/markets';
 
 const demo = '/scene-lab/ullswater/?player=1&quality=pi4&weather=auto';
-const featured = markets.slice(0, 3);
+const featured = markets.slice(1, 3);
 const care = markets.slice(3);
 ---
 <CommercialLayout title="Aether | Atmosphere, engineered." description="Real-time environmental canvas technology for hospitality, wellness, workplaces and care settings. Explore Aether's working browser-rendered environments and arrange a commercial pilot." canonicalPath="/">
@@ -55,7 +55,7 @@ const care = markets.slice(3);
       </div>
       <figure class="architecture-image">
         <img src="/images/commercial/hotel-lobby.webp" alt="Illustrative hotel interior with a large landscape display integrated into a timber and stone wall" loading="lazy" decoding="async"/>
-        <figcaption>Illustrative AI-generated installation concept. Not a customer installation.</figcaption>
+        <figcaption class="architecture-caption"><div><strong>Hospitality</strong><p>Distinctive arrival experiences for receptions, guest lounges and hotels.</p><span>Illustrative AI-generated installation concept. Not a customer installation.</span></div><a class="text-link" href="/solutions/#hospitality">Explore hospitality <span aria-hidden="true">↗</span></a></figcaption>
       </figure>
     </section>
 
@@ -76,7 +76,7 @@ const care = markets.slice(3);
           <div><h3><a href={'/solutions/#'+market.id}>{market.title} <span aria-hidden="true">↗</span></a></h3><p>{market.description}</p></div>
         </article>)}
       </div>
-      <p class="note">Illustrative concepts and potential applications, not completed customer installations.</p>
+      <p class="note">AI-generated illustrative concepts and potential applications, not completed customer installations.</p>
     </section>
 
     <section class="editorial tech" aria-labelledby="tech-title">
@@ -239,5 +239,31 @@ const care = markets.slice(3);
     .care-market { grid-template-columns: 42% 1fr; }
     .technical-note .text-link { grid-column: 1; }
     .v3 .architecture-image img { aspect-ratio: 4/3; }
+  }
+
+  /* V3.1: editorial readability and a single hospitality feature */
+  .v3 p, .v3 li { font-size: 1.075rem; line-height: 1.7; }
+  .v3 .lead { font-size: clamp(1.1rem, 1.65vw, 1.3rem); }
+  .v3 .kicker { font-size: .79rem; letter-spacing: .12em; }
+  .v3 .text-link, .v3 .button { font-size: .97rem; }
+  .v3 .scene-bar p, .v3 .note, .v3 figcaption { font-size: .88rem; }
+  .v3 .principles strong { font-size: 1.12rem; }
+  .v3 .principles span { font-size: .95rem; }
+  .v3 .architecture-caption { display: flex; align-items: center; justify-content: space-between; gap: 20px; padding: 18px 0; }
+  .architecture-caption strong { font-size: 1.35rem; color: var(--paper); font-weight: 550; }
+  .v3 .architecture-caption p { margin: 4px 0 8px; font-size: 1rem; }
+  .architecture-caption > div > span { font-size: .84rem; color: var(--soft); }
+  .v3 .market-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .v3 .market-photo img { aspect-ratio: 3/2; }
+  .v3 .market p, .v3 .care-market p { font-size: 1rem; }
+  .v3 .care-market h3 { font-size: 1.25rem; }
+  .v3 .care-grid { gap: 32px; }
+  .v3 .scene-label small { font-size: .85rem; }
+  @media (max-width: 650px) {
+    .v3 .architecture-caption { flex-direction: column; align-items: flex-start; gap: 8px; }
+    .v3 .market-grid { grid-template-columns: 1fr; }
+    .v3 .care-market { grid-template-columns: 1fr; }
+    .v3 .care-market img { aspect-ratio: 16/10; }
+    .v3 .principles span { font-size: .95rem; }
   }
 </style>
