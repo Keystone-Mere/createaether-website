@@ -2,7 +2,7 @@
 // Query parameters are applied client-side in static builds.
 ---
 <main class="albert-dock-lab">
-  <header><h1>Royal Albert Dock</h1><p>Research scene V1.4 · lighting, masked reflections and weather</p></header>
+  <header><h1>Royal Albert Dock</h1><p>Research scene V1.5 · repeatable environmental showcase</p></header>
   <div class="layout">
     <section class="viewer">
       <div class="stage" id="albert-dock-stage">
@@ -31,6 +31,12 @@
       <label for="albert-dock-reflections">Light reflections <output id="albert-dock-reflections-value">0 active</output></label>
       <input id="albert-dock-reflections" type="range" min="0" max="100" value="100" />
       <div class="weather-controls">
+        <h3>Commercial showcase</h3>
+        <button id="albert-dock-showcase-toggle" type="button">Start 90-second showcase</button>
+        <output id="albert-dock-showcase-state" aria-live="off">Manual settings</output>
+        <p>Loops through daylight, rain, dusk, illuminated night and return to daylight. Adjusting any slider stops the showcase.</p>
+      </div>
+      <div class="weather-controls">
         <h3>Weather sequence</h3>
         <button id="albert-dock-weather-toggle" type="button">Start weather sequence</button>
         <output id="albert-dock-weather-state" aria-live="polite">Manual settings</output>
@@ -54,6 +60,9 @@ import { UllswaterWeatherController } from '../../lib/scene-lab/ullswater-weathe
 const params=new URLSearchParams(location.search);
 const player=params.get('player')==='1';
 const debug=params.get('debug')==='1';
+const metrics=params.get('metrics')==='1';
+const measuring=debug||metrics;
+const metricsSession=metrics?(globalThis.crypto?.randomUUID?.()??String(Date.now())+'-'+Math.random().toString(36).slice(2)):null;
 const stage=document.querySelector<HTMLElement>('#albert-dock-stage')!;
 const canvas=document.querySelector<HTMLCanvasElement>('#albert-dock-weather')!;
 const ctx=canvas.getContext('2d')!;
@@ -90,19 +99,74 @@ const weatherButton=document.querySelector<HTMLButtonElement>('#albert-dock-weat
 const weatherState=document.querySelector<HTMLOutputElement>('#albert-dock-weather-state')!;
 setFromQuery(rainfall,'rain');setFromQuery(activity,'ripples');
 const weatherController=new UllswaterWeatherController();
+const showcaseButton=document.querySelector<HTMLButtonElement>('#albert-dock-showcase-toggle')!;
+const showcaseState=document.querySelector<HTMLOutputElement>('#albert-dock-showcase-state')!;
+const showcaseControls=[rainfall,activity,vapourInput,timeInput,cloudInput,lightsInput,reflectionInput,wind] as const;
+// Keyframes: rain, ripples, vapour, time phase, additional cloud, lights, reflections, wind.
+const SHOWCASE=[
+ {at:0,label:'Clear daylight',v:[0,0,0,0,0,100,100,20]},
+ {at:8,label:'Clear daylight',v:[0,0,0,0,0,100,100,20]},
+ {at:18,label:'Rain arrives',v:[55,55,0,5,65,100,100,25]},
+ {at:26,label:'Heavy rain',v:[100,100,0,10,70,100,100,35]},
+ {at:32,label:'Heavy rain',v:[100,100,0,10,70,100,100,35]},
+ {at:43,label:'Rain clearing into dusk',v:[5,30,45,48,15,100,100,20]},
+ {at:50,label:'Dusk',v:[0,12,20,60,0,100,100,15]},
+ {at:62,label:'Illuminated night',v:[0,0,0,100,0,100,100,15]},
+ {at:69,label:'Illuminated night',v:[0,0,0,100,0,100,100,15]},
+ {at:75,label:'Rainy night',v:[100,100,0,100,65,100,100,35]},
+ {at:80,label:'Rainy night',v:[100,100,0,100,65,100,100,35]},
+ {at:90,label:'Return to daylight',v:[0,0,0,0,0,100,100,20]}
+] as const;
+let showcaseActive=false,showcaseStart:number|null=null,showcaseSecond=0,showcaseLabel='Manual settings',showcaseCycle=0;
 function syncWeatherControls(){
  weatherButton.textContent=weatherController.active?'Stop weather sequence':'Start weather sequence';
  weatherState.textContent=weatherController.active?weatherController.label.replace('lake','dock'):'Manual settings';
 }
+function syncShowcase(){
+ showcaseButton.textContent=showcaseActive?'Stop showcase':'Start 90-second showcase';
+ if(!showcaseActive)showcaseState.textContent='Manual settings';
+}
+function stopShowcase(){
+ if(!showcaseActive)return;
+ showcaseActive=false;showcaseStart=null;showcaseSecond=0;showcaseCycle=0;showcaseLabel='Manual settings';syncShowcase();
+}
+function startShowcase(){
+ weatherController.stop();syncWeatherControls();
+ showcaseActive=true;showcaseStart=null;showcaseSecond=0;showcaseCycle=0;showcaseLabel='Clear daylight';syncShowcase();
+}
+function toggleShowcase(){if(showcaseActive)stopShowcase();else startShowcase();}
+function applyShowcase(now:number){
+ if(!showcaseActive)return;
+ if(showcaseStart===null)showcaseStart=now;
+ const elapsed=Math.max(0,(now-showcaseStart)/1000);
+ showcaseCycle=Math.floor(elapsed/90);
+ const t=elapsed%90;
+ showcaseSecond=t;
+ let i=0;while(i<SHOWCASE.length-2&&t>=SHOWCASE[i+1].at)i++;
+ const from=SHOWCASE[i],to=SHOWCASE[i+1],p=(t-from.at)/(to.at-from.at),blend=p*p*(3-2*p);
+ showcaseLabel=p<.001?from.label:to.label;
+ let changed=false;
+ for(let j=0;j<showcaseControls.length;j++){
+  const value=String(Math.round(from.v[j]+(to.v[j]-from.v[j])*blend));
+  if(showcaseControls[j].value!==value){showcaseControls[j].value=value;changed=true;}
+ }
+ if(changed){onRain();onActivity();onVapour();onWind();}
+ const label=`${showcaseLabel} · ${Math.floor(t)} / 90 s`;
+ if(showcaseState.textContent!==label)showcaseState.textContent=label;
+}
 function stopWeatherOnManualInput(){if(weatherController.active){weatherController.stop();syncWeatherControls();}}
 function toggleWeather(){
+ stopShowcase();
  if(weatherController.active){weatherController.stop();}
  else{weatherController.start({rain:Number(rainfall.value),ripples:Number(activity.value),vapour:Number(vapourInput.value)});}
  syncWeatherControls();
 }
 weatherButton.addEventListener('click',toggleWeather);
+showcaseButton.addEventListener('click',toggleShowcase);
 for(const slider of [rainfall,activity,vapourInput])slider.addEventListener('input',stopWeatherOnManualInput);
-if(params.get('weather')==='auto')toggleWeather();
+for(const slider of showcaseControls)slider.addEventListener('input',stopShowcase);
+// Explicit showcase takes precedence over the older weather-only sequence.
+if(params.get('showcase')==='1')startShowcase();else if(params.get('weather')==='auto')toggleWeather();
 
 if(params.get('mask')==='1')maskCheck.checked=true;
 if(player)document.querySelector('.albert-dock-lab')?.classList.add('albert-dock-player');
@@ -336,7 +400,7 @@ const drops:Drop[]=Array.from({length:380},(_,i)=>({
  threshold:Math.random(),depth:i<240?0:1
 }));
 // V7.1: bounded, debug-only frame diagnostics; no persistent per-frame allocations in normal mode.
-let windowStart=0,frames=0,worst=0,previous=0;
+let windowStart=0,frames=0,worst=0,previous=0,sampleSequence=0;
 const frameIntervals:number[]=[];
 const renderDurations:number[]=[];
 let visibleDrops=0;
@@ -348,21 +412,33 @@ function percentile(values:number[],p:number){
  return sorted[Math.min(sorted.length-1,Math.ceil(p*sorted.length)-1)];
 }
 function reportDiagnostics(now:number,w:number,h:number){
- if(!debug)return;
+ if(!measuring)return;
  const elapsed=now-windowStart;
  if(elapsed<5000)return;
  const mean=renderDurations.reduce((sum,v)=>sum+v,0)/Math.max(1,renderDurations.length);
  const fps=frames*1000/elapsed;
  const memory=(performance as Performance & {memory?:{usedJSHeapSize:number}}).memory;
- const heap=memory?`${(memory.usedJSHeapSize/1048576).toFixed(1)} MB`:'unavailable';
- if(panel)panel.textContent=`Aether Albert Dock V1.4 diagnostics\nFPS: ${fps.toFixed(1)}\nWorst frame gap: ${Math.round(worst)} ms\nFrame interval p95: ${percentile(frameIntervals,.95).toFixed(1)} ms\nJS draw avg: ${mean.toFixed(2)} ms\nJS draw p95: ${percentile(renderDurations,.95).toFixed(2)} ms\nRain strokes: ${visibleDrops}/${drops.length}\nRipples: ${ripples.length}  Vapour: ${vapours.length}\nWeather: ${weatherController.active?weatherController.label.replace('lake','dock'):'Manual'}\nTime: ${timeInput.value}%  Overcast: ${Math.round(Math.max(Number(cloudInput.value),Number(rainfall.value)*.78))}%\nArchitectural lights: ${activeLights}/${windowLights.length+lamps.length}\nLight reflections: ${activeReflections}/${reflectionGroups.length}\nJS heap: ${heap}\nCanvas: ${w} x ${h}`;
+ const heapMiB=memory?memory.usedJSHeapSize/1048576:null;
+ const heap=heapMiB===null?'unavailable':`${heapMiB.toFixed(1)} MB`;
+ const intervalP95=percentile(frameIntervals,.95),drawP95=percentile(renderDurations,.95);
+ const weatherLabel=showcaseActive?showcaseLabel:weatherController.active?weatherController.label.replace('lake','dock'):'Manual';
+ const overcast=Math.round(Math.max(Number(cloudInput.value),Number(rainfall.value)*.78));
+ if(panel)panel.textContent=`Aether Albert Dock V1.5 diagnostics\nFPS: ${fps.toFixed(1)}\nWorst frame gap: ${Math.round(worst)} ms\nFrame interval p95: ${intervalP95.toFixed(1)} ms\nJS draw avg: ${mean.toFixed(2)} ms\nJS draw p95: ${drawP95.toFixed(2)} ms\nRain strokes: ${visibleDrops}/${drops.length}\nRipples: ${ripples.length}  Vapour: ${vapours.length}\nWeather: ${weatherLabel}\nTime: ${timeInput.value}%  Overcast: ${overcast}%\nArchitectural lights: ${activeLights}/${windowLights.length+lamps.length}\nLight reflections: ${activeReflections}/${reflectionGroups.length}\nShowcase: ${showcaseActive?`cycle ${showcaseCycle+1}, ${Math.floor(showcaseSecond)} / 90 s`:'Off'}\nJS heap: ${heap}\nCanvas: ${w} x ${h}`;
+ // Explicit opt-in structured samples for a local recorder. No network fetch or
+ // persistent browser storage. A same-origin parent can collect these messages.
+ if(metrics){
+  const sample={schema:1,scene:'royal-albert-dock',version:'1.5',sessionId:metricsSession,sequence:++sampleSequence,timestamp:new Date().toISOString(),windowMs:Math.round(elapsed),frames,completedFrames:signageCompletedFrames,fps,frameP95Ms:intervalP95,worstGapMs:worst,drawMeanMs:mean,drawP95Ms:drawP95,heapMiB,canvasWidth:w,canvasHeight:h,rain:Number(rainfall.value),rainStrokes:visibleDrops,ripples: ripples.length,rippleIntensity:Number(activity.value),vapour:vapours.length,vapourIntensity:Number(vapourInput.value),time:Number(timeInput.value),overcast,wind:Number(wind.value),lights:activeLights,reflections:activeReflections,visibility:document.visibilityState??null,showcase:showcaseActive,cycle:showcaseActive?showcaseCycle+1:null,phase:showcaseActive?Math.floor(showcaseSecond):null,label:weatherLabel,inspection:Boolean(maskCheck.checked||skyCheck.checked||lightCheck.checked||rainCheck.checked)};
+  console.info('AETHER_DOCK_SAMPLE '+JSON.stringify(sample));
+  if(window.parent!==window)window.parent.postMessage({type:'aether:research:sample',sample},location.origin);
+ }
  windowStart=now;frames=0;worst=0;frameIntervals.length=0;renderDurations.length=0;
 }
 const panel=debug?document.createElement('div'):null;
 if(panel){panel.style.cssText='position:fixed;top:12px;left:12px;z-index:9999;background:#000d;color:#b9fbd0;padding:10px 14px;border-radius:7px;font:13px/1.6 monospace;white-space:pre;pointer-events:none';panel.textContent='Albert Dock FPS: warming up';document.body.appendChild(panel);}
-function draw(now:number){frame=requestAnimationFrame(draw);const renderStart=debug?performance.now():0;const dt=Math.min(.05,(now-(last||now))/1000);last=now;const w=canvas.width,h=canvas.height;ctx.clearRect(0,0,w,h);if(!w||!h)return;
- if(debug){if(!windowStart)windowStart=now;if(previous){const gap=now-previous;worst=Math.max(worst,gap);frameIntervals.push(gap);}previous=now;frames++;visibleDrops=0;}
+function draw(now:number){frame=requestAnimationFrame(draw);const renderStart=measuring?performance.now():0;const dt=Math.min(.05,(now-(last||now))/1000);last=now;const w=canvas.width,h=canvas.height;ctx.clearRect(0,0,w,h);if(!w||!h)return;
  if(!ready)return;
+ if(measuring){if(!windowStart)windowStart=now;if(previous){const gap=now-previous;worst=Math.max(worst,gap);if(frameIntervals.length<2000)frameIntervals.push(gap);}previous=now;frames++;visibleDrops=0;}
+ applyShowcase(now);
   const weatherValues=weatherController.tick(dt);
   if(weatherValues){
    rainfall.value=String(Math.round(weatherValues.rain));
@@ -390,12 +466,12 @@ function draw(now:number){frame=requestAnimationFrame(draw);const renderStart=de
      ctx.strokeStyle=`rgba(219,238,250,${drop.opacity*(.55+.57*rainLevel)*nightMotionFade})`;
      ctx.lineWidth=drop.depth?Math.max(.85,w/970):Math.max(.55,w/1450);
      ctx.stroke();
-     if(debug)visibleDrops++;
+     if(measuring)visibleDrops++;
    }
  }
  ctx.restore();
  layerCtx.clearRect(0,0,w,h);
- if(maskCheck.checked){activeReflections=0;layerCtx.fillStyle='#29ee85';layerCtx.fillRect(0,0,w,h);layerCtx.globalCompositeOperation='destination-in';layerCtx.drawImage(mask,0,0,w,h);layerCtx.globalCompositeOperation='source-over';ctx.globalAlpha=.45;ctx.drawImage(layer,0,0);ctx.globalAlpha=1;return;}
+ if(maskCheck.checked){activeReflections=0;layerCtx.fillStyle='#29ee85';layerCtx.fillRect(0,0,w,h);layerCtx.globalCompositeOperation='destination-in';layerCtx.drawImage(mask,0,0,w,h);layerCtx.globalCompositeOperation='source-over';ctx.globalAlpha=.45;ctx.drawImage(layer,0,0);ctx.globalAlpha=1;if(measuring){if(renderDurations.length<2000)renderDurations.push(performance.now()-renderStart);reportDiagnostics(now,w,h);}return;}
  drawReflections(now,w,h,windLevel,rainLevel);
  const intensity=Number(activity.value)/100;
  accumulator+=dt*intensity*28;
@@ -426,7 +502,7 @@ function draw(now:number){frame=requestAnimationFrame(draw);const renderStart=de
  }
  ctx.globalAlpha=1;
  signageCompletedFrames++;
- if(debug){renderDurations.push(performance.now()-renderStart);reportDiagnostics(now,w,h);}
+ if(measuring){if(renderDurations.length<2000)renderDurations.push(performance.now()-renderStart);reportDiagnostics(now,w,h);}
 }
 const onActivity=()=>output.textContent=`${activity.value}%`;
 const onRain=()=>rainOutput.textContent=`${rainfall.value}%`;
@@ -493,6 +569,7 @@ function onSignageMessage(event: MessageEvent) {
 
   if (updates.length === 0) return;
 
+  stopShowcase();
   if (weatherController.active) {
     weatherController.stop();
     syncWeatherControls();
@@ -516,7 +593,7 @@ function onSignageMessage(event: MessageEvent) {
 window.addEventListener('message', onSignageMessage);
 
 
-const cleanup=()=>{window.removeEventListener('message',onSignageMessage);weatherButton.removeEventListener('click',toggleWeather);for(const slider of [rainfall,activity,vapourInput])slider.removeEventListener('input',stopWeatherOnManualInput);cancelAnimationFrame(frame);observer.disconnect();activity.removeEventListener('input',onActivity);rainfall.removeEventListener('input',onRain);wind.removeEventListener('input',onWind);vapourInput.removeEventListener('input',onVapour);panel?.remove();};
+const cleanup=()=>{window.removeEventListener('message',onSignageMessage);weatherButton.removeEventListener('click',toggleWeather);showcaseButton.removeEventListener('click',toggleShowcase);for(const slider of showcaseControls)slider.removeEventListener('input',stopShowcase);for(const slider of [rainfall,activity,vapourInput])slider.removeEventListener('input',stopWeatherOnManualInput);cancelAnimationFrame(frame);observer.disconnect();activity.removeEventListener('input',onActivity);rainfall.removeEventListener('input',onRain);wind.removeEventListener('input',onWind);vapourInput.removeEventListener('input',onVapour);panel?.remove();};
 window.addEventListener('pagehide',cleanup,{once:true});
 document.addEventListener('astro:before-swap',cleanup,{once:true});
 </script>
