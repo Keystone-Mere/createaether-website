@@ -1,0 +1,95 @@
+---
+import CommercialLayout from '../../components/commercial/CommercialLayout.astro';
+import { validation as v } from '../../lib/commercial/validation';
+const n = (value: number) => value.toLocaleString('en-GB');
+const rows = [
+ { label:'Reported frame rate (FPS)', min:v.minFps.toFixed(2), median:v.medianFps.toFixed(2), max:v.maxFps.toFixed(2) },
+ { label:'Reported worst P95 frame interval (ms)', min:v.minReportedWorstP95Ms.toFixed(1), median:v.medianReportedWorstP95Ms.toFixed(1), max:v.maxReportedWorstP95Ms.toFixed(1) },
+ { label:'Host temperature (°C)', min:v.minTemperatureC.toFixed(2), median:v.medianTemperatureC.toFixed(2), max:v.maxTemperatureC.toFixed(2) },
+ { label:'Available host memory (MiB)', min:n(v.minAvailableMemoryMiB), median:n(v.medianAvailableMemoryMiB), max:n(v.maxAvailableMemoryMiB) },
+];
+---
+<CommercialLayout title="Engineering validation | Aether" description="Measured research results for Aether's browser-rendered Ullswater environment on Raspberry Pi 4, with test conditions and limitations." canonicalPath="/technology/validation/">
+ <div class="validation">
+  <section class="validation-intro" aria-labelledby="validation-title">
+   <p class="eyebrow">Engineering validation / Internal research</p>
+   <h1 id="validation-title">Performance, measured.</h1>
+   <p class="lead">Aether's environmental runtime has been tested on physical edge hardware. Here we report observed results from a retained telemetry window, together with the configuration and limitations that make those results meaningful.</p>
+   <a href="/technology/">Explore the rendering architecture ↗</a>
+  </section>
+  <section class="section" aria-labelledby="run-title">
+   <div class="section-heading"><p class="eyebrow">Ullswater · Raspberry Pi 4</p><h2 id="run-title">Single-device endurance observation</h2><p>Internal test evidence, {v.startUtc} to {v.endUtc}. The archive records a single player and browser session.</p></div>
+   <div class="validation-metrics">
+    <div><strong>{v.medianFps} <small>FPS</small></strong><span>Median reported frame rate</span></div>
+    <div><strong>{v.duration}</strong><span>Retained telemetry window</span></div>
+    <div><strong>{n(v.records)}</strong><span>Distinct receipt timestamps</span></div>
+   </div>
+   <div class="run-condition"><div><span>Engine</span><strong>{v.engine}</strong></div><div><span>Environment</span><strong>{v.environment}</strong></div><div><span>Profile</span><strong>{v.profile}</strong></div><div><span>Browser viewport</span><strong>{v.viewport}</strong></div><div><span>Playback mode</span><strong>Schedule</strong></div></div>
+   <p class="micro">The recorded browser viewport is not a certified physical-display specification. This observation is not a performance benchmark across all effects or devices.</p>
+   <figure class="run-figure"><img src="/scene-lab/ullswater/ullswater-background.jpg" alt="Ullswater research scene, with mountains, lake and autumn trees" loading="lazy" decoding="async"/><figcaption>Source scene illustration; the archived run measured the browser-rendered research environment, not this static image.</figcaption></figure>
+   <h3>Observed metrics</h3>
+   <div class="metric-scroll" tabindex="0" role="region" aria-label="Observed performance and host metrics">
+    <table class="metric-table"><thead><tr><th scope="col">Reported metric</th><th scope="col">Minimum</th><th scope="col">Median</th><th scope="col">Maximum</th></tr></thead>
+    <tbody>{rows.map(row=><tr><th scope="row">{row.label}</th><td>{row.min}</td><td>{row.median}</td><td>{row.max}</td></tr>)}</tbody></table>
+   </div>
+   <div class="result-notes">
+    <div><strong>{v.fpsAt60Percent}</strong><p>{n(v.fpsAt60)} of {n(v.records)} latest reported samples recorded 60 FPS.</p></div>
+    <div><strong>{n(v.healthyReports)}/{n(v.records)}</strong><p>Latest rendering health field reported healthy; host records reported zero swap and no throttle flags throughout the retained window.</p></div>
+   </div>
+   <p>Even in this tested configuration, performance varied: the lowest latest-sample frame rate was {v.minFps} FPS and the highest reported worst P95 frame interval was {v.maxReportedWorstP95Ms} ms. These values are included rather than implying a constant frame rate.</p>
+  </section>
+  <section class="section split" aria-labelledby="method-title">
+   <div><p class="eyebrow">How we measured</p><h2 id="method-title">Evidence, not a guarantee.</h2></div>
+   <div>
+    <p>Source: three retained NDJSON telemetry files archived on 21 December 2026. Records were ordered by receipt timestamp; the most recent browser history entry in each record provided the rendering metrics, and the accompanying host record provided device metrics. All {n(v.records)} records contained these fields.</p>
+    <p>The maximum gap between recorded receipts was {v.maxReceiptGapSeconds} seconds (rounded upward to two decimal places). Reported samples describe periodic telemetry, not an independent measurement of every frame. The archived sample covers {v.duration} and is not a complete 72-hour record.</p>
+    <p>These are internally collected research measurements, not independent certification. Different scenes, effect intensities, device configurations and ambient conditions may produce different results. No energy-saving claim, commercial SLA or certified compatibility is implied.</p>
+    <p class="micro">The underlying operational archive is retained internally; this page publishes aggregate metrics only, not device identifiers or raw logs.</p>
+   </div>
+  </section>
+  <section id="fleet" class="section" aria-labelledby="fleet-title">
+   <div class="section-heading"><p class="eyebrow">Fleet development</p><h2 id="fleet-title">Beyond a single display.</h2><p>Fleet operation and cloud infrastructure are separate from the static demonstration website.</p></div>
+   <div class="status-list">
+    <article><p class="eyebrow">Demonstrated locally · 24 December 2026</p><h3>Heartbeat monitoring</h3><p>A local fleet console snapshot showed 28 consecutive acknowledged heartbeat sequences, with healthy renderer status, no duplicate acknowledgements and reported 60 FPS across the visible sample. Reported P95 frame intervals ranged from 16.7 to 16.8 ms. This is a separate short observation, not a measure of fleet-wide uptime.</p></article>
+    <article><p class="eyebrow">In development</p><h3>Enterprise staging</h3><p>Managed fleet data persistence, device identity, scoped access and cloud deployment workflows are being developed and tested separately. This does not imply a live multi-tenant service, externally assessed security or commercial service availability.</p></article>
+    <article><p class="eyebrow">Pilot validation</p><h3>Deployment readiness</h3><p>Commercial installations still require agreed device and display profiles, content rights, installation testing, operational recovery checks and ongoing support expectations. Each pilot should establish its own acceptance criteria.</p></article>
+   </div>
+  </section>
+  <section class="closing"><h2>Evaluate Aether in your space.</h2><p>Discuss the display, operating environment and measurable pilot success criteria.</p><div class="actions"><a class="button primary" href="/pilot/">Request a pilot</a><a class="button" href="/demonstrations/">Explore working demonstrations</a></div></section>
+ </div>
+</CommercialLayout>
+<style>
+ .validation-intro{max-width:850px}
+ .validation-intro h1{max-width:unset;font-size:clamp(3rem,7vw,6.3rem);font-weight:530;letter-spacing:-.065em}
+ .validation-intro .lead{max-width:70ch}
+ .validation-intro>a{display:inline-block;margin-top:10px}
+ .validation-metrics{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));border-top:1px solid var(--border);border-bottom:1px solid var(--border)}
+ .validation-metrics>div{display:grid;gap:8px;padding:24px;border-right:1px solid var(--border);min-width:0}
+ .validation-metrics>div:first-child{padding-left:0}
+ .validation-metrics>div:last-child{border:0}
+ .validation-metrics strong{font-size:clamp(2rem,5vw,4.5rem);color:var(--accent);font-weight:530;line-height:1.1;letter-spacing:-.055em;font-variant-numeric:tabular-nums}
+ .validation-metrics strong small{font-size:.45em;letter-spacing:0}
+ .validation-metrics span,.run-condition span{font-size:.95rem;color:var(--muted)}
+ .run-condition{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:18px;padding:25px 0}
+ .run-condition>div{display:grid;gap:6px;min-width:0}
+ .run-condition strong{font-weight:600;font-size:1.05rem;overflow-wrap:anywhere}
+ .validation .run-figure{margin:28px 0 34px}
+ .validation .run-figure img{aspect-ratio:2.25/1;object-fit:cover;border-radius:4px}
+ .metric-scroll{overflow-x:auto;border-top:1px solid var(--border);border-bottom:1px solid var(--border)}
+ .metric-scroll:focus-visible{outline:2px solid var(--accent);outline-offset:4px}
+ .metric-table{width:100%;border-collapse:collapse;text-align:right;min-width:530px;font-variant-numeric:tabular-nums}
+ .metric-table th,.metric-table td{padding:16px 14px;border-bottom:1px solid var(--border);font-size:.93rem}
+ .metric-table thead th{color:var(--accent);font-weight:600}
+ .metric-table tr:last-child th,.metric-table tr:last-child td{border-bottom:0}
+ .metric-table th:first-child{text-align:left}
+ .metric-table tbody th{font-weight:500;color:var(--ink)}
+ .metric-table td{color:var(--muted)}
+ .result-notes{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:20px;margin:28px 0}
+ .result-notes>div{background:var(--panel);border:1px solid var(--border);border-radius:4px;padding:24px}
+ .result-notes strong{font-size:clamp(1.8rem,3vw,3rem);font-weight:530;color:var(--accent);letter-spacing:-.05em}
+ .result-notes p{margin-bottom:0}
+ .status-list{display:grid;gap:0}
+ .status-list article{padding:24px 0;border-top:1px solid var(--border)}
+ .status-list article p:last-child{max-width:85ch;margin-bottom:0}
+ @media(max-width:700px){.validation-metrics{grid-template-columns:1fr}.validation-metrics>div{border-right:0;border-bottom:1px solid var(--border);padding:18px 0}.run-condition{grid-template-columns:repeat(2,minmax(0,1fr))}.result-notes{grid-template-columns:1fr}.validation .run-figure img{aspect-ratio:16/10}}
+</style>
