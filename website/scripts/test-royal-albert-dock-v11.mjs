@@ -2,15 +2,15 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { stripTypeScriptTypes } from 'node:module';
 // Mock-canvas smoke test; not a real browser or a performance benchmark.
-let raf, strokes=0, ellipses=0;
+let raf, strokes=0, ellipses=0, reflectionDraws=0;
 class Context {
   constructor(){this.poly=[];this.fills=0;}
-  beginPath(){this.poly=[];} moveTo(x,y){this.poly.push([x,y]);} lineTo(x,y){this.poly.push([x,y]);} closePath(){} fill(){} clearRect(){} fillRect(){this.fills++;} drawImage(){} rect(){} clip(){} save(){} restore(){} stroke(){strokes++;} ellipse(){ellipses++;} createRadialGradient(){return {addColorStop(){}};} createLinearGradient(){return {addColorStop(){}};}
+  beginPath(){this.poly=[];} moveTo(x,y){this.poly.push([x,y]);} lineTo(x,y){this.poly.push([x,y]);} closePath(){} fill(){} clearRect(){} fillRect(){this.fills++;} drawImage(source){if(source?.width===64&&source?.height===128)reflectionDraws++;} rect(){} clip(){} save(){} restore(){} stroke(){strokes++;} ellipse(){ellipses++;} createRadialGradient(){return {addColorStop(){}};} createLinearGradient(){return {addColorStop(){}};}
   getImageData(_x,_y,w,h){const data=new Uint8ClampedArray(w*h*4);for(let y=0;y<h;y++)for(let x=0;x<w;x++){let inside=false;for(let i=0,j=this.poly.length-1;i<this.poly.length;j=i++){const [a,b]=this.poly[i],[c,d]=this.poly[j];if((b>y)!=(d>y)&&x<(c-a)*(y-b)/(d-b)+a)inside=!inside;}if(inside)data[(y*w+x)*4+3]=255;}return {data};}
 }
 class Element {constructor(value=''){this.value=value;this.style={};this.classList={add(){}};this.handlers={};this.width=960;this.height=544;this.complete=true;this.naturalWidth=1920;this.naturalHeight=1088;this.ctx=new Context();} addEventListener(k,fn){this.handlers[k]=fn;} removeEventListener(){} appendChild(){} remove(){} getContext(){return this.ctx;} querySelector(){return img;} getBoundingClientRect(){return {width:1280,height:725};}}
 const img=new Element(), nodes=new Map();
-function get(key){if(!nodes.has(key))nodes.set(key,new Element(key.endsWith('rain')||key.endsWith('rainfall')||key.endsWith('lights')?'100':key.endsWith('wind')?'20':'0'));return nodes.get(key);}
+function get(key){if(!nodes.has(key))nodes.set(key,new Element(key.endsWith('rain')||key.endsWith('rainfall')||key.endsWith('lights')||key.endsWith('reflections')?'100':key.endsWith('wind')?'20':'0'));return nodes.get(key);}
 globalThis.document={querySelector:get,createElement:()=>new Element(),body:new Element(),addEventListener(){}};
 globalThis.window=globalThis;window.parent=window;window.addEventListener=()=>{};window.removeEventListener=()=>{};
 globalThis.location={search:'?quality=pi4&debug=1',origin:'http://localhost'};
@@ -30,15 +30,22 @@ console.log(get('#albert-dock-status').textContent, {strokes,ellipses,width:get(
 
 // V1.2: static lighting layer should only redraw on changes, not every particle frame.
 const tone=get('#albert-dock-tone');assert.equal(tone.width,847);assert.equal(tone.height,480);
-assert(tone.ctx.fills>0);assert.equal(get('#albert-dock-lights-value').textContent,'0 active');const cached=tone.ctx.fills;raf(361*1000/60);assert.equal(tone.ctx.fills,cached);
-get('#albert-dock-time').value='100';raf(362*1000/60);assert(tone.ctx.fills>cached);assert.equal(get('#albert-dock-time-value').textContent,'Night');assert.equal(get('#albert-dock-lights-value').textContent,'30 active');
+assert(tone.ctx.fills>0);assert.equal(get('#albert-dock-lights-value').textContent,'0 active');assert.equal(reflectionDraws,0);const cached=tone.ctx.fills;raf(361*1000/60);assert.equal(tone.ctx.fills,cached);
+get('#albert-dock-time').value='100';raf(362*1000/60);assert(tone.ctx.fills>cached);assert.equal(get('#albert-dock-time-value').textContent,'Night');assert.equal(get('#albert-dock-lights-value').textContent,'30 active');assert.equal(get('#albert-dock-reflections-value').textContent,'6 active');assert.equal(reflectionDraws,6);
 get('#albert-dock-cloud').value='25';raf(363*1000/60);assert.equal(get('#albert-dock-cloud-value').textContent,'25%');
 const beforeMask=tone.ctx.fills;get('#albert-dock-sky-check').checked=true;raf(364*1000/60);assert(tone.ctx.fills>beforeMask);
 console.log('V1.2 tone cache, time-of-day, cloud and sky-mask controls passed');
 
 // V1.3: lighting is deterministic and has an independent intensity override.
-get('#albert-dock-lights').value='0';raf(365*1000/60);assert.equal(get('#albert-dock-lights-value').textContent,'0 active');
+get('#albert-dock-lights').value='0';raf(365*1000/60);assert.equal(get('#albert-dock-lights-value').textContent,'0 active');assert.equal(get('#albert-dock-reflections-value').textContent,'0 active');
 get('#albert-dock-lights').value='100';get('#albert-dock-time').value='50';raf(366*1000/60);const duskCount=parseInt(get('#albert-dock-lights-value').textContent,10);assert(duskCount>0&&duskCount<30);
 const duskCache=tone.ctx.fills;raf(367*1000/60);assert.equal(tone.ctx.fills,duskCache);
 const beforeLightMask=tone.ctx.fills;get('#albert-dock-light-check').checked=true;raf(368*1000/60);assert(tone.ctx.fills>beforeLightMask);
 console.log('V1.3 lighting: daylight off, partial dusk, 30 night fixtures, independent override and cached map passed', {duskCount});
+
+// V1.4: reflection draws are bounded, independent, and tied to light intensity.
+get('#albert-dock-time').value='100';get('#albert-dock-lights').value='100';get('#albert-dock-reflections').value='100';const beforeReflections=reflectionDraws;raf(369*1000/60);assert.equal(reflectionDraws-beforeReflections,6);
+get('#albert-dock-reflections').value='0';const beforeOff=reflectionDraws;raf(370*1000/60);assert.equal(reflectionDraws,beforeOff);assert.equal(get('#albert-dock-reflections-value').textContent,'0 active');assert.equal(get('#albert-dock-lights-value').textContent,'30 active');
+get('#albert-dock-reflections').value='100';get('#albert-dock-lights').value='0';raf(371*1000/60);assert.equal(reflectionDraws,beforeOff);
+get('#albert-dock-lights').value='100';get('#albert-dock-time').value='0';raf(372*1000/60);assert.equal(reflectionDraws,beforeOff);
+console.log('V1.4 reflection groups: 6 maximum sprite blits, independent control, lights-off and daylight gates passed');
