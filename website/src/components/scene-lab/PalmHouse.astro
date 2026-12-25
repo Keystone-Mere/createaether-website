@@ -1,0 +1,122 @@
+---
+const controls=[['time','Day to night',0],['cloud','Overcast',0],['rain','Rain',0],['snow','Snowfall',0],['wind','Wind drift',15]];
+---
+<main id="palm-house" class="lab">
+ <header><h1>Sefton Park Palm House</h1><p>Research scene V1.0 · environmental prototype</p></header>
+ <div class="layout">
+  <section class="viewer">
+   <div id="palm-stage" class="stage">
+    <img id="palm-image" src="/scene-lab/palm-house/palm-house-background.webp" alt="Palm House architectural research visualisation"/>
+    <div id="palm-dark" class="tone dark"></div><div id="palm-warm" class="tone warm"></div><div id="palm-cool" class="tone cool"></div>
+    <canvas id="palm-weather" aria-hidden="true"></canvas>
+    <output id="palm-debug" class="debug" hidden></output>
+   </div>
+   <p id="palm-status" role="status">Loading local master image…</p>
+  </section>
+  <aside>
+   <h2>Environment</h2>
+   {controls.map(([key,label,value])=><div><label for={'palm-'+key}>{label}<output id={'palm-'+key+'-value'}>{value}%</output></label><input id={'palm-'+key} type="range" min="0" max="100" value={value}/></div>)}
+   <button id="palm-showcase" type="button">Start 90-second showcase</button>
+   <p><a href="?player=1&quality=pi4&showcase=1&debug=1">Fullscreen Pi 4 research preview</a></p>
+   <p>Day/night is artistic grading. Glass illumination and vegetation masks are not implemented. Preview assets are local only.</p>
+  </aside>
+ </div>
+</main>
+<style>
+ .lab{max-width:1450px;margin:auto;padding:24px;color:#e7edf7}.lab h1{margin:0;font-size:30px}.lab p{color:#b6c6d9}.layout{display:grid;grid-template-columns:minmax(0,2fr) minmax(260px,1fr);gap:18px;margin-top:20px}.viewer,aside{padding:16px;background:#152131;border:1px solid #34475c;border-radius:12px;min-width:0}.stage{position:relative;aspect-ratio:var(--ratio,1.7777778);overflow:hidden;background:#16251f;border-radius:6px}.stage img,.stage canvas,.tone{position:absolute;inset:0;width:100%;height:100%;display:block}.stage img{object-fit:contain}.tone,canvas{pointer-events:none}.tone{opacity:0}.dark{background:#101928}.warm{background:#df8d44}.cool{background:#36567b}.debug{position:absolute;top:8px;left:8px;background:#07121ddd;color:white;padding:8px;font:12px monospace}.debug[hidden]{display:none}aside h2{margin:0}aside label{display:flex;justify-content:space-between;margin:18px 0 8px}aside input{width:100%}aside a{color:#9fd6ff}button{margin-top:18px;padding:10px 14px;background:#24465d;border:1px solid #789eb4;color:white;border-radius:6px;cursor:pointer}.player{position:fixed;inset:0;padding:0;max-width:none;background:#05090e}.player header,.player aside,.player .viewer>p:not(.asset-error){display:none}.player .layout,.player .viewer{width:100%;height:100%;margin:0;padding:0;border:0;display:grid;place-items:center;overflow:hidden;background:none}.player .stage{width:min(100vw,calc(100dvh * var(--ratio,1.7777778)));border-radius:0}.player .asset-error{position:fixed;bottom:8px;padding:12px;background:#421818;color:white;z-index:5}@media(max-width:800px){.layout{grid-template-columns:1fr}}
+</style>
+<script>
+ import {KEYS,limit,showcaseState,particleBudget,toneState} from '../../lib/scene-lab/palm-house-state.mjs';
+ const params=new URLSearchParams(location.search);
+ const root=document.querySelector<HTMLElement>('#palm-house')!;
+ const stage=document.querySelector<HTMLElement>('#palm-stage')!;
+ const img=document.querySelector<HTMLImageElement>('#palm-image')!;
+ const canvas=document.querySelector<HTMLCanvasElement>('#palm-weather')!;
+ const ctx=canvas.getContext('2d');
+ const status=document.querySelector<HTMLElement>('#palm-status')!;
+ const debug=document.querySelector<HTMLOutputElement>('#palm-debug')!;
+ const button=document.querySelector<HTMLButtonElement>('#palm-showcase')!;
+ const dark=document.querySelector<HTMLElement>('#palm-dark')!,warm=document.querySelector<HTMLElement>('#palm-warm')!,cool=document.querySelector<HTMLElement>('#palm-cool')!;
+ const quality=params.get('quality')==='high'?'high':'pi4';
+ const measuring=params.get('debug')==='1';
+ debug.hidden=!measuring;
+ if(params.get('player')==='1')root.classList.add('player');
+ const inputs=Object.fromEntries(KEYS.map(key=>[key,document.querySelector<HTMLInputElement>('#palm-'+key)!]));
+ const state:Record<string,number>={};
+ let ready=false,showcase=params.get('showcase')==='1', start:number|null=null,last=0,lastUI=0,lastDebug=0,frames=0;
+ let frameId=0, stopped=false;
+ const rainPool=Array.from({length:380},()=>({x:Math.random(),y:Math.random(),speed:.65+Math.random()*.55,size:.016+Math.random()*.019}));
+ const snowPool=Array.from({length:110},()=>({x:Math.random(),y:Math.random(),speed:.035+Math.random()*.08,size:1+Math.random()*1.8}));
+ function setState(next:Record<string,number>){
+  for(const key of KEYS){
+   const value=Math.round(limit(next[key]??state[key]??0));
+   if(state[key]===value)continue;
+   state[key]=value; inputs[key].value=String(value);
+   document.querySelector<HTMLOutputElement>('#palm-'+key+'-value')!.value=value+'%';
+  }
+  const tone=toneState(state);
+  dark.style.opacity=String(tone.dark);warm.style.opacity=String(tone.warm);cool.style.opacity=String(tone.cool);
+ }
+ for(const key of KEYS){
+  const raw=params.get(key);
+  state[key]=NaN;
+  if(raw!==null&&raw.trim()!==''&&Number.isFinite(Number(raw))) inputs[key].value=String(limit(Number(raw)));
+  inputs[key].addEventListener('input',()=>{
+   showcase=false;start=null;syncButton();
+   setState(Object.fromEntries(KEYS.map(k=>[k,Number(inputs[k].value)])));
+  });
+ }
+ function syncButton(){button.textContent=showcase?'Stop showcase':'Start 90-second showcase';}
+ button.addEventListener('click',()=>{showcase=!showcase;start=null;syncButton();});
+ setState(Object.fromEntries(KEYS.map(k=>[k,Number(inputs[k].value)])));syncButton();
+ function resize(){
+  if(!ready)return;
+  const w=stage.clientWidth,h=stage.clientHeight;
+  if(!w||!h)return;
+  const scale=Math.min(1,(quality==='pi4'?480:720)/h,(quality==='pi4'?864:1280)/w);
+  canvas.width=Math.max(1,Math.round(w*scale));canvas.height=Math.max(1,Math.round(h*scale));
+ }
+ const observer=new ResizeObserver(resize);observer.observe(stage);
+ function assetReady(){
+  if(!img.naturalWidth||!img.naturalHeight)return;
+  stage.style.setProperty('--ratio',String(img.naturalWidth/img.naturalHeight));
+  if(!ctx){assetFail('Canvas 2D unavailable');return;}
+  ready=true;status.classList.remove('asset-error');status.textContent='Local image loaded. Research only.';
+  resize();
+  if(!frameId&&!document.hidden&&!stopped)frameId=requestAnimationFrame(draw);
+ }
+ function assetFail(message='Local master missing. Add palm-house-background.webp before testing.'){
+  ready=false;if(frameId)cancelAnimationFrame(frameId);frameId=0;
+  status.textContent=message;status.classList.add('asset-error');
+ }
+ img.addEventListener('load',assetReady);img.addEventListener('error',()=>assetFail());
+ if(img.complete){if(img.naturalWidth)assetReady();else assetFail();}
+ function draw(now:number){
+  frameId=0;if(stopped||!ready||!ctx||document.hidden)return;
+  const dt=last?Math.min(.05,(now-last)/1000):0;last=now;
+  if(showcase){if(start===null)start=now;if(now-lastUI>=120){setState(showcaseState((now-start)/1000));lastUI=now;}}
+  const w=canvas.width,h=canvas.height,{rain,snow}=particleBudget(state,quality),wind=state.wind/100;
+  ctx.clearRect(0,0,w,h);
+  if(rain){
+   ctx.strokeStyle='rgba(198,218,232,.32)';ctx.lineWidth=.8;ctx.beginPath();
+   for(let i=0;i<rain;i++){const p=rainPool[i];p.x=(p.x+dt*wind*.4+1)%1;p.y+=p.speed*dt;if(p.y>1.05){p.y=-.05;p.x=Math.random();}
+    ctx.moveTo(p.x*w,p.y*h);ctx.lineTo((p.x+wind*p.size*.6)*w,(p.y+p.size)*h);}
+   ctx.stroke();
+  }
+  if(snow){
+   ctx.fillStyle='rgba(245,247,251,.76)';ctx.beginPath();
+   for(let i=0;i<snow;i++){const p=snowPool[i];p.x=(p.x+dt*(wind*.08+Math.sin(now*.001+i)*.018)+1)%1;p.y+=p.speed*dt;if(p.y>1.02){p.y=-.02;p.x=Math.random();}
+    ctx.moveTo(p.x*w+p.size,p.y*h);ctx.arc(p.x*w,p.y*h,p.size,0,Math.PI*2);}
+   ctx.fill();
+  }
+  if(measuring){if(!lastDebug)lastDebug=now;frames++;if(now-lastDebug>=2000){
+   debug.value='FPS '+(frames*1000/(now-lastDebug)).toFixed(1)+' | '+w+'×'+h+' | rain '+rain+' | snow '+snow;
+   lastDebug=now;frames=0;}}
+  frameId=requestAnimationFrame(draw);
+ }
+ document.addEventListener('visibilitychange',()=>{
+  if(document.hidden){if(frameId)cancelAnimationFrame(frameId);frameId=0;last=0;lastDebug=0;frames=0;start=null;}
+  else if(ready&&!stopped&&!frameId)frameId=requestAnimationFrame(draw);
+ });
+ window.addEventListener('pagehide',()=>{stopped=true;observer.disconnect();if(frameId)cancelAnimationFrame(frameId);frameId=0;},{once:true});
+</script>
